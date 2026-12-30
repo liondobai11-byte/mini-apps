@@ -1,6 +1,8 @@
 package de.lion.webshortcut;
 
 import android.Manifest;
+import android.animation.ArgbEvaluator;
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.Intent;
@@ -58,6 +60,8 @@ public class MainActivity extends Activity {
     private FrameLayout rootLayout;
     private TextView statusText;
     private GradientDrawable borderDrawable;
+    private int currentBorderColor = COLOR_STANDBY;
+    private ValueAnimator colorAnimator;
 
     private SpeechRecognizer speechRecognizer;
     private Intent recognizerIntent;
@@ -71,13 +75,18 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true);
+            setTurnScreenOn(true);
+        } else {
+            getWindow().addFlags(
+                    WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED |
+                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+            );
+        }
         hideSystemUI();
 
         rootLayout = new FrameLayout(this);
-        rootLayout.setBackgroundColor(Color.BLACK);
-
-        // Moderner, abgerundeter Leuchtrahmen
         borderDrawable = new GradientDrawable();
         borderDrawable.setColor(Color.BLACK);
         borderDrawable.setCornerRadius(dp(36));
@@ -98,10 +107,9 @@ public class MainActivity extends Activity {
         rootLayout.addView(statusText, lp);
         setContentView(rootLayout);
 
-        setScreenBrightness(0.01f);
-
         rootLayout.setOnClickListener(v -> {
             if (!isBusy) {
+                stopService(new Intent(this, GlitchService.class));
                 isAwake = true;
                 setStatus(COLOR_LISTENING, "");
                 restartListening();
@@ -115,6 +123,25 @@ public class MainActivity extends Activity {
 
         initTTS();
         checkPermissionsAndStart();
+        handleIntentWake(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        handleIntentWake(intent);
+    }
+
+    private void handleIntentWake(Intent intent) {
+        if (intent != null && intent.hasExtra("wake_text")) {
+            String wakeText = intent.getStringExtra("wake_text");
+            intent.removeExtra("wake_text");
+            if (wakeText != null && !isBusy) {
+                isAwake = true;
+                setStatus(COLOR_LISTENING, "");
+                handleSpokenText(wakeText);
+            }
+        }
     }
 
     private void hideSystemUI() {
@@ -144,18 +171,47 @@ public class MainActivity extends Activity {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
+    // Flüssige Farbanimation zwischen den Statusfarben
+    private void animateBorderColor(int targetColor) {
+        if (colorAnimator != null && colorAnimator.isRunning()) {
+            colorAnimator.cancel();
+        }
+        colorAnimator = ValueAnimator.ofObject(new ArgbEvaluator(), currentBorderColor, targetColor);
+        colorAnimator.setDuration(600);
+        colorAnimator.addUpdateListener(animator -> {
+            int animatedColor = (int) animator.getAnimatedValue();
+            borderDrawable.setStroke(dp(14), animatedColor);
+            currentBorderColor = animatedColor;
+        });
+        colorAnimator.start();
+    }
+
     private void setStatus(int borderColor, String text) {
         runOnUiThread(() -> {
-            borderDrawable.setStroke(dp(14), borderColor);
+            animateBorderColor(borderColor);
             if (borderColor == COLOR_STANDBY) {
                 statusText.setText("");
+                // Display wirklich schlafen lassen (FLAG_KEEP_SCREEN_ON entfernen)
+                getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 setScreenBrightness(0.01f);
+                startBackgroundService();
             } else {
+                stopService(new Intent(this, GlitchService.class));
+                getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 setScreenBrightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE);
                 statusText.setText(text);
                 statusText.setTextColor(Color.WHITE);
             }
         });
+    }
+
+    private void startBackgroundService() {
+        Intent serviceIntent = new Intent(this, GlitchService.class);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(serviceIntent);
+        } else {
+            startService(serviceIntent);
+        }
     }
 
     private void initTTS() {
@@ -206,7 +262,6 @@ public class MainActivity extends Activity {
         isBusy = false;
         isAwake = false;
         setStatus(COLOR_STANDBY, "");
-        handler.postDelayed(this::restartListening, 400);
     }
 
     private void checkPermissionsAndStart() {
@@ -235,7 +290,9 @@ public class MainActivity extends Activity {
             showModernSettingsDialog();
         } else {
             initSpeechRecognizer();
-            restartListening();
+            if (!isBusy && !isAwake) {
+                setStatus(COLOR_STANDBY, "");
+            }
         }
     }
 
@@ -245,6 +302,7 @@ public class MainActivity extends Activity {
     }
 
     private void showModernSettingsDialog() {
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         setScreenBrightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE);
 
         Dialog dialog = new Dialog(this);
@@ -253,7 +311,6 @@ public class MainActivity extends Activity {
             dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         }
 
-        // Äußere abgerundete Karte
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(28), dp(24), dp(28), dp(24));
@@ -279,7 +336,6 @@ public class MainActivity extends Activity {
         subtitle.setPadding(0, dp(4), 0, dp(16));
         card.addView(subtitle);
 
-        // Abgerundetes dunkles Eingabefeld
         final EditText input = new EditText(this);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         input.setText(getApiKey());
@@ -293,7 +349,6 @@ public class MainActivity extends Activity {
         input.setBackground(inputBg);
         card.addView(input);
 
-        // Button-Reihe
         LinearLayout buttons = new LinearLayout(this);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
         buttons.setGravity(Gravity.END);
@@ -334,9 +389,8 @@ public class MainActivity extends Activity {
             String key = input.getText().toString().trim();
             getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_API, key).apply();
             dialog.dismiss();
-            setStatus(COLOR_STANDBY, "");
             initSpeechRecognizer();
-            restartListening();
+            setStatus(COLOR_STANDBY, "");
         });
         buttons.addView(saveBtn);
 
@@ -369,8 +423,9 @@ public class MainActivity extends Activity {
 
             @Override
             public void onError(int error) {
-                if (!isBusy) {
-                    handler.postDelayed(() -> restartListening(), 500);
+                if (!isBusy && isAwake) {
+                    setStatus(COLOR_STANDBY, "");
+                    isAwake = false;
                 }
             }
 
@@ -381,23 +436,12 @@ public class MainActivity extends Activity {
                 if (matches != null && !matches.isEmpty()) {
                     handleSpokenText(matches.get(0));
                 } else {
-                    handler.postDelayed(() -> restartListening(), 300);
+                    isAwake = false;
+                    setStatus(COLOR_STANDBY, "");
                 }
             }
 
-            @Override
-            public void onPartialResults(Bundle partialResults) {
-                if (isBusy || isAwake) return;
-                ArrayList<String> matches = partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                if (matches != null && !matches.isEmpty()) {
-                    String text = matches.get(0).toLowerCase(Locale.GERMAN);
-                    if (text.contains("glitch")) {
-                        isAwake = true;
-                        setStatus(COLOR_LISTENING, "");
-                    }
-                }
-            }
-
+            @Override public void onPartialResults(Bundle partialResults) {}
             @Override public void onEvent(int eventType, Bundle params) {}
         });
     }
@@ -409,7 +453,7 @@ public class MainActivity extends Activity {
                 speechRecognizer.cancel();
                 speechRecognizer.startListening(recognizerIntent);
             } catch (Exception e) {
-                handler.postDelayed(this::restartListening, 1000);
+                handler.postDelayed(this::restartListening, 500);
             }
         });
     }
@@ -427,7 +471,8 @@ public class MainActivity extends Activity {
             setStatus(COLOR_THINKING, "");
             askGemini(prompt);
         } else {
-            handler.postDelayed(this::restartListening, 300);
+            isAwake = false;
+            setStatus(COLOR_STANDBY, "");
         }
     }
 
@@ -495,6 +540,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (colorAnimator != null) colorAnimator.cancel();
         if (speechRecognizer != null) speechRecognizer.destroy();
         if (tts != null) {
             tts.stop();
