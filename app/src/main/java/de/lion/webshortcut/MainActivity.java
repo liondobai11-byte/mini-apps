@@ -17,6 +17,7 @@ import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
+import android.speech.tts.Voice;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
@@ -36,6 +37,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Locale;
+import java.util.Set;
 
 public class MainActivity extends Activity {
 
@@ -74,8 +76,8 @@ public class MainActivity extends Activity {
         rootLayout.setBackground(borderDrawable);
 
         statusText = new TextView(this);
-        statusText.setText("STANDBY");
-        statusText.setTextColor(Color.parseColor("#444444"));
+        statusText.setText("");
+        statusText.setTextColor(Color.WHITE);
         statusText.setTextSize(24);
         statusText.setGravity(Gravity.CENTER);
         statusText.setPadding(dp(40), dp(40), dp(40), dp(40));
@@ -87,10 +89,13 @@ public class MainActivity extends Activity {
         rootLayout.addView(statusText, lp);
         setContentView(rootLayout);
 
+        // Start: Display komplett schwarz & dunkel
+        setScreenBrightness(0.01f);
+
         rootLayout.setOnClickListener(v -> {
             if (!isBusy) {
                 isAwake = true;
-                setStatus(COLOR_LISTENING, "HÖRE ZU...");
+                setStatus(COLOR_LISTENING, "");
                 restartListening();
             }
         });
@@ -121,6 +126,12 @@ public class MainActivity extends Activity {
         if (hasFocus) hideSystemUI();
     }
 
+    private void setScreenBrightness(float brightness) {
+        WindowManager.LayoutParams lp = getWindow().getAttributes();
+        lp.screenBrightness = brightness;
+        getWindow().setAttributes(lp);
+    }
+
     private int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
@@ -128,10 +139,12 @@ public class MainActivity extends Activity {
     private void setStatus(int borderColor, String text) {
         runOnUiThread(() -> {
             borderDrawable.setStroke(dp(18), borderColor);
-            statusText.setText(text);
             if (borderColor == COLOR_STANDBY) {
-                statusText.setTextColor(Color.parseColor("#333333"));
+                statusText.setText("");
+                setScreenBrightness(0.01f); // Display quasi aus
             } else {
+                setScreenBrightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE); // Normale Helligkeit
+                statusText.setText(text);
                 statusText.setTextColor(Color.WHITE);
             }
         });
@@ -141,6 +154,28 @@ public class MainActivity extends Activity {
         tts = new TextToSpeech(this, status -> {
             if (status == TextToSpeech.SUCCESS) {
                 tts.setLanguage(Locale.GERMAN);
+                // Natürlicherer Klang durch leicht angepasstes Tempo & Tonhöhe
+                tts.setSpeechRate(1.05f);
+                tts.setPitch(0.95f);
+
+                // Automatisch die beste verfügbare deutsche Stimme wählen
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                    Set<Voice> voices = tts.getVoices();
+                    if (voices != null) {
+                        Voice bestVoice = null;
+                        for (Voice v : voices) {
+                            if (v.getLocale().getLanguage().equals("de")) {
+                                if (bestVoice == null || v.getQuality() > bestVoice.getQuality()) {
+                                    bestVoice = v;
+                                }
+                            }
+                        }
+                        if (bestVoice != null) {
+                            tts.setVoice(bestVoice);
+                        }
+                    }
+                }
+
                 tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                     @Override
                     public void onStart(String utteranceId) {
@@ -164,7 +199,7 @@ public class MainActivity extends Activity {
     private void finishSpeaking() {
         isBusy = false;
         isAwake = false;
-        setStatus(COLOR_STANDBY, "STANDBY");
+        setStatus(COLOR_STANDBY, "");
         handler.postDelayed(this::restartListening, 400);
     }
 
@@ -190,6 +225,7 @@ public class MainActivity extends Activity {
     private void startAppFlow() {
         String key = getApiKey();
         if (key == null || key.isEmpty()) {
+            setScreenBrightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE);
             showApiKeyDialog();
         } else {
             initSpeechRecognizer();
@@ -203,6 +239,7 @@ public class MainActivity extends Activity {
     }
 
     private void showApiKeyDialog() {
+        setScreenBrightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE);
         AlertDialog.Builder builder = new AlertDialog.Builder(this);
         builder.setTitle("Gemini API-Key eingeben");
 
@@ -214,10 +251,11 @@ public class MainActivity extends Activity {
         builder.setPositiveButton("Speichern", (dialog, which) -> {
             String key = input.getText().toString().trim();
             getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_API, key).apply();
+            setStatus(COLOR_STANDBY, "");
             initSpeechRecognizer();
             restartListening();
         });
-        builder.setNegativeButton("Abbrechen", null);
+        builder.setNegativeButton("Abbrechen", (dialog, which) -> setStatus(COLOR_STANDBY, ""));
         builder.show();
     }
 
@@ -250,8 +288,7 @@ public class MainActivity extends Activity {
                 if (isBusy) return;
                 ArrayList<String> matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                 if (matches != null && !matches.isEmpty()) {
-                    String spoken = matches.get(0);
-                    handleSpokenText(spoken);
+                    handleSpokenText(matches.get(0));
                 } else {
                     handler.postDelayed(() -> restartListening(), 300);
                 }
@@ -265,7 +302,7 @@ public class MainActivity extends Activity {
                     String text = matches.get(0).toLowerCase(Locale.GERMAN);
                     if (text.contains("glitch")) {
                         isAwake = true;
-                        setStatus(COLOR_LISTENING, "HÖRE ZU...");
+                        setStatus(COLOR_LISTENING, "");
                     }
                 }
             }
@@ -296,7 +333,7 @@ public class MainActivity extends Activity {
                 speak("Ja, ich höre?");
                 return;
             }
-            setStatus(COLOR_THINKING, "DENKT NACH...");
+            setStatus(COLOR_THINKING, "");
             askGemini(prompt);
         } else {
             handler.postDelayed(this::restartListening, 300);
@@ -355,7 +392,7 @@ public class MainActivity extends Activity {
 
     private void speak(String text) {
         runOnUiThread(() -> {
-            setStatus(COLOR_SPEAKING, text);
+            setStatus(COLOR_SPEAKING, "");
             if (tts != null) {
                 Bundle params = new Bundle();
                 tts.speak(text, TextToSpeech.QUEUE_FLUSH, params, "glitch_utt");
