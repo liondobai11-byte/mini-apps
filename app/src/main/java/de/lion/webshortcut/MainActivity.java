@@ -2,11 +2,13 @@ package de.lion.webshortcut;
 
 import android.Manifest;
 import android.app.Activity;
-import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
@@ -21,9 +23,12 @@ import android.speech.tts.Voice;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
+import android.view.Window;
 import android.view.WindowManager;
+import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import org.json.JSONArray;
@@ -70,17 +75,21 @@ public class MainActivity extends Activity {
         hideSystemUI();
 
         rootLayout = new FrameLayout(this);
+        rootLayout.setBackgroundColor(Color.BLACK);
+
+        // Moderner, abgerundeter Leuchtrahmen
         borderDrawable = new GradientDrawable();
         borderDrawable.setColor(Color.BLACK);
-        borderDrawable.setStroke(dp(18), COLOR_STANDBY);
+        borderDrawable.setCornerRadius(dp(36));
+        borderDrawable.setStroke(dp(14), COLOR_STANDBY);
         rootLayout.setBackground(borderDrawable);
 
         statusText = new TextView(this);
         statusText.setText("");
         statusText.setTextColor(Color.WHITE);
-        statusText.setTextSize(24);
+        statusText.setTextSize(22);
         statusText.setGravity(Gravity.CENTER);
-        statusText.setPadding(dp(40), dp(40), dp(40), dp(40));
+        statusText.setPadding(dp(48), dp(48), dp(48), dp(48));
 
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
@@ -89,7 +98,6 @@ public class MainActivity extends Activity {
         rootLayout.addView(statusText, lp);
         setContentView(rootLayout);
 
-        // Start: Display komplett schwarz & dunkel
         setScreenBrightness(0.01f);
 
         rootLayout.setOnClickListener(v -> {
@@ -101,7 +109,7 @@ public class MainActivity extends Activity {
         });
 
         rootLayout.setOnLongClickListener(v -> {
-            showApiKeyDialog();
+            showModernSettingsDialog();
             return true;
         });
 
@@ -138,12 +146,12 @@ public class MainActivity extends Activity {
 
     private void setStatus(int borderColor, String text) {
         runOnUiThread(() -> {
-            borderDrawable.setStroke(dp(18), borderColor);
+            borderDrawable.setStroke(dp(14), borderColor);
             if (borderColor == COLOR_STANDBY) {
                 statusText.setText("");
-                setScreenBrightness(0.01f); // Display quasi aus
+                setScreenBrightness(0.01f);
             } else {
-                setScreenBrightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE); // Normale Helligkeit
+                setScreenBrightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE);
                 statusText.setText(text);
                 statusText.setTextColor(Color.WHITE);
             }
@@ -154,11 +162,9 @@ public class MainActivity extends Activity {
         tts = new TextToSpeech(this, status -> {
             if (status == TextToSpeech.SUCCESS) {
                 tts.setLanguage(Locale.GERMAN);
-                // Natürlicherer Klang durch leicht angepasstes Tempo & Tonhöhe
                 tts.setSpeechRate(1.05f);
                 tts.setPitch(0.95f);
 
-                // Automatisch die beste verfügbare deutsche Stimme wählen
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                     Set<Voice> voices = tts.getVoices();
                     if (voices != null) {
@@ -226,7 +232,7 @@ public class MainActivity extends Activity {
         String key = getApiKey();
         if (key == null || key.isEmpty()) {
             setScreenBrightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE);
-            showApiKeyDialog();
+            showModernSettingsDialog();
         } else {
             initSpeechRecognizer();
             restartListening();
@@ -238,25 +244,110 @@ public class MainActivity extends Activity {
         return prefs.getString(KEY_API, "");
     }
 
-    private void showApiKeyDialog() {
+    private void showModernSettingsDialog() {
         setScreenBrightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE);
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        builder.setTitle("Gemini API-Key eingeben");
 
+        Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        }
+
+        // Äußere abgerundete Karte
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(28), dp(24), dp(28), dp(24));
+        GradientDrawable cardBg = new GradientDrawable();
+        cardBg.setColor(Color.parseColor("#141414"));
+        cardBg.setCornerRadius(dp(28));
+        cardBg.setStroke(dp(2), Color.parseColor("#2A2A2A"));
+        card.setBackground(cardBg);
+
+        TextView title = new TextView(this);
+        title.setText("Glitch Einstellungen");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(20);
+        title.setTypeface(null, Typeface.BOLD);
+        title.setGravity(Gravity.CENTER);
+        card.addView(title);
+
+        TextView subtitle = new TextView(this);
+        subtitle.setText("Gemini API-Schlüssel");
+        subtitle.setTextColor(Color.parseColor("#888888"));
+        subtitle.setTextSize(13);
+        subtitle.setGravity(Gravity.CENTER);
+        subtitle.setPadding(0, dp(4), 0, dp(16));
+        card.addView(subtitle);
+
+        // Abgerundetes dunkles Eingabefeld
         final EditText input = new EditText(this);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         input.setText(getApiKey());
-        builder.setView(input);
+        input.setHint("API-Key hier einfügen...");
+        input.setHintTextColor(Color.parseColor("#555555"));
+        input.setTextColor(Color.WHITE);
+        input.setPadding(dp(16), dp(14), dp(16), dp(14));
+        GradientDrawable inputBg = new GradientDrawable();
+        inputBg.setColor(Color.parseColor("#222222"));
+        inputBg.setCornerRadius(dp(16));
+        input.setBackground(inputBg);
+        card.addView(input);
 
-        builder.setPositiveButton("Speichern", (dialog, which) -> {
+        // Button-Reihe
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setOrientation(LinearLayout.HORIZONTAL);
+        buttons.setGravity(Gravity.END);
+        buttons.setPadding(0, dp(20), 0, 0);
+
+        Button cancelBtn = new Button(this);
+        cancelBtn.setText("Abbrechen");
+        cancelBtn.setTextColor(Color.parseColor("#AAAAAA"));
+        cancelBtn.setAllCaps(false);
+        GradientDrawable cancelBg = new GradientDrawable();
+        cancelBg.setColor(Color.parseColor("#262626"));
+        cancelBg.setCornerRadius(dp(20));
+        cancelBtn.setBackground(cancelBg);
+        cancelBtn.setPadding(dp(18), dp(10), dp(18), dp(10));
+        cancelBtn.setOnClickListener(v -> {
+            dialog.dismiss();
+            setStatus(COLOR_STANDBY, "");
+        });
+
+        LinearLayout.LayoutParams cancelLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        cancelLp.setMargins(0, 0, dp(12), 0);
+        buttons.addView(cancelBtn, cancelLp);
+
+        Button saveBtn = new Button(this);
+        saveBtn.setText("Speichern");
+        saveBtn.setTextColor(Color.BLACK);
+        saveBtn.setTypeface(null, Typeface.BOLD);
+        saveBtn.setAllCaps(false);
+        GradientDrawable saveBg = new GradientDrawable();
+        saveBg.setColor(COLOR_LISTENING);
+        saveBg.setCornerRadius(dp(20));
+        saveBtn.setBackground(saveBg);
+        saveBtn.setPadding(dp(22), dp(10), dp(22), dp(10));
+        saveBtn.setOnClickListener(v -> {
             String key = input.getText().toString().trim();
             getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_API, key).apply();
+            dialog.dismiss();
             setStatus(COLOR_STANDBY, "");
             initSpeechRecognizer();
             restartListening();
         });
-        builder.setNegativeButton("Abbrechen", (dialog, which) -> setStatus(COLOR_STANDBY, ""));
-        builder.show();
+        buttons.addView(saveBtn);
+
+        card.addView(buttons);
+
+        FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(
+                dp(360),
+                FrameLayout.LayoutParams.WRAP_CONTENT
+        );
+        dialog.setContentView(card, cardLp);
+        dialog.show();
     }
 
     private void initSpeechRecognizer() {
