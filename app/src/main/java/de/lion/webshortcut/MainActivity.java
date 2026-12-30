@@ -1,16 +1,377 @@
 package de.lion.webshortcut;
 
+import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
-import android.net.Uri;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
+import android.text.InputType;
+import android.view.Gravity;
+import android.view.View;
+import android.view.WindowManager;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.TextView;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Locale;
 
 public class MainActivity extends Activity {
+
+    private static final int REQ_AUDIO = 100;
+    private static final String PREFS = "GlitchPrefs";
+    private static final String KEY_API = "gemini_api_key";
+
+    private static final int COLOR_STANDBY = Color.BLACK;
+    private static final int COLOR_LISTENING = Color.parseColor("#00FF66");
+    private static final int COLOR_THINKING = Color.parseColor("#0088FF");
+    private static final int COLOR_SPEAKING = Color.parseColor("#FF2222");
+
+    private FrameLayout rootLayout;
+    private TextView statusText;
+    private GradientDrawable borderDrawable;
+
+    private SpeechRecognizer speechRecognizer;
+    private Intent recognizerIntent;
+    private TextToSpeech tts;
+    private Handler handler = new Handler(Looper.getMainLooper());
+
+    private boolean isAwake = false;
+    private boolean isBusy = false;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.TARGET_URL));
-        startActivity(intent);
-        finish();
+
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        hideSystemUI();
+
+        rootLayout = new FrameLayout(this);
+        borderDrawable = new GradientDrawable();
+        borderDrawable.setColor(Color.BLACK);
+        borderDrawable.setStroke(dp(18), COLOR_STANDBY);
+        rootLayout.setBackground(borderDrawable);
+
+        statusText = new TextView(this);
+        statusText.setText("STANDBY");
+        statusText.setTextColor(Color.parseColor("#444444"));
+        statusText.setTextSize(24);
+        statusText.setGravity(Gravity.CENTER);
+        statusText.setPadding(dp(40), dp(40), dp(40), dp(40));
+
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+        );
+        rootLayout.addView(statusText, lp);
+        setContentView(rootLayout);
+
+        rootLayout.setOnClickListener(v -> {
+            if (!isBusy) {
+                isAwake = true;
+                setStatus(COLOR_LISTENING, "HÖRE ZU...");
+                restartListening();
+            }
+        });
+
+        rootLayout.setOnLongClickListener(v -> {
+            showApiKeyDialog();
+            return true;
+        });
+
+        initTTS();
+        checkPermissionsAndStart();
+    }
+
+    private void hideSystemUI() {
+        getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                        | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                        | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_FULLSCREEN
+        );
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) hideSystemUI();
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private void setStatus(int borderColor, String text) {
+        runOnUiThread(() -> {
+            borderDrawable.setStroke(dp(18), borderColor);
+            statusText.setText(text);
+            if (borderColor == COLOR_STANDBY) {
+                statusText.setTextColor(Color.parseColor("#333333"));
+            } else {
+                statusText.setTextColor(Color.WHITE);
+            }
+        });
+    }
+
+    private void initTTS() {
+        tts = new TextToSpeech(this, status -> {
+            if (status == TextToSpeech.SUCCESS) {
+                tts.setLanguage(Locale.GERMAN);
+                tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                    @Override
+                    public void onStart(String utteranceId) {
+                        setStatus(COLOR_SPEAKING, statusText.getText().toString());
+                    }
+
+                    @Override
+                    public void onDone(String utteranceId) {
+                        finishSpeaking();
+                    }
+
+                    @Override
+                    public void onError(String utteranceId) {
+                        finishSpeaking();
+                    }
+                });
+            }
+        });
+    }
+
+    private void finishSpeaking() {
+        isBusy = false;
+        isAwake = false;
+        setStatus(COLOR_STANDBY, "STANDBY");
+        handler.postDelayed(this::restartListening, 400);
+    }
+
+    private void checkPermissionsAndStart() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+                checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_AUDIO);
+        } else {
+            startAppFlow();
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_AUDIO && grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            startAppFlow();
+        } else {
+            setStatus(COLOR_SPEAKING, "Mikrofon-Berechtigung fehlt!");
+        }
+    }
+
+    private void startAppFlow() {
+        String key = getApiKey();
+        if (key == null || key.isEmpty()) {
+            showApiKeyDialog();
+        } else {
+            initSpeechRecognizer();
+            restartListening();
+        }
+    }
+
+    private String getApiKey() {
+        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        return prefs.getString(KEY_API, "");
+    }
+
+    private void showApiKeyDialog() {
+        AlertDialog.Builder builder = new AlertDialog.Builder(this);
+        builder.setTitle("Gemini API-Key eingeben");
+
+        final EditText input = new EditText(this);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        input.setText(getApiKey());
+        builder.setView(input);
+
+        builder.setPositiveButton("Speichern", (dialog, which) -> {
+            String key = input.getText().toString().trim();
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_API, key).apply();
+            initSpeechRecognizer();
+            restartListening();
+        });
+        builder.setNegativeButton("Abbrechen", null);
+        builder.show();
+    }
+
+    private void initSpeechRecognizer() {
+        if (speechRecognizer != null) {
+            speechRecognizer.destroy();
+        }
+        speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
+        recognizerIntent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        recognizerIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        recognizerIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "de-DE");
+        recognizerIntent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+
+        speechRecognizer.setRecognitionListener(new RecognitionListener() {
+            @Override public void onReadyForSpeech(Bundle params) {}
+            @Override public void onBeginningOfSpeech() {}
+            @Override public void onRmsChanged(float rmsdB) {}
+            @Override public void onBufferReceived(byte[] buffer) {}
+            @Override public void onEndOfSpeech() {}
+
+            @Override
+            public void onError(int error) {
+                if (!isBusy) {
+                    handler.postDelayed(() -> restartListening(), 500);
+                }
+            }
+
+            @Override
+            public void onResults(Bundle results) {
+                if (isBusy) return;
+                ArrayList<String> matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                if (matches != null && !matches.isEmpty()) {
+                    String spoken = matches.get(0);
+                    handleSpokenText(spoken);
+                } else {
+                    handler.postDelayed(() -> restartListening(), 300);
+                }
+            }
+
+            @Override
+            public void onPartialResults(Bundle partialResults) {
+                if (isBusy || isAwake) return;
+                ArrayList<String> matches = partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                if (matches != null && !matches.isEmpty()) {
+                    String text = matches.get(0).toLowerCase(Locale.GERMAN);
+                    if (text.contains("glitch")) {
+                        isAwake = true;
+                        setStatus(COLOR_LISTENING, "HÖRE ZU...");
+                    }
+                }
+            }
+
+            @Override public void onEvent(int eventType, Bundle params) {}
+        });
+    }
+
+    private void restartListening() {
+        runOnUiThread(() -> {
+            if (isBusy || speechRecognizer == null) return;
+            try {
+                speechRecognizer.cancel();
+                speechRecognizer.startListening(recognizerIntent);
+            } catch (Exception e) {
+                handler.postDelayed(this::restartListening, 1000);
+            }
+        });
+    }
+
+    private void handleSpokenText(String spoken) {
+        String lower = spoken.toLowerCase(Locale.GERMAN);
+        if (isAwake || lower.contains("glitch")) {
+            isBusy = true;
+            isAwake = false;
+            String prompt = spoken.replaceAll("(?i)glitch", "").trim();
+            if (prompt.isEmpty()) {
+                speak("Ja, ich höre?");
+                return;
+            }
+            setStatus(COLOR_THINKING, "DENKT NACH...");
+            askGemini(prompt);
+        } else {
+            handler.postDelayed(this::restartListening, 300);
+        }
+    }
+
+    private void askGemini(String prompt) {
+        new Thread(() -> {
+            try {
+                String apiKey = getApiKey();
+                URL url = new URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent?key=" + apiKey);
+                HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("POST");
+                conn.setRequestProperty("Content-Type", "application/json");
+                conn.setConnectTimeout(15000);
+                conn.setReadTimeout(15000);
+                conn.setDoOutput(true);
+
+                JSONObject part = new JSONObject();
+                part.put("text", "Antworte kurz, freundlich und auf Deutsch (maximal 2 Sätze): " + prompt);
+                JSONArray parts = new JSONArray().put(part);
+                JSONObject content = new JSONObject().put("parts", parts);
+                JSONObject body = new JSONObject().put("contents", new JSONArray().put(content));
+
+                try (OutputStream os = conn.getOutputStream()) {
+                    os.write(body.toString().getBytes(StandardCharsets.UTF_8));
+                }
+
+                int code = conn.getResponseCode();
+                BufferedReader reader = new BufferedReader(new InputStreamReader(
+                        code >= 200 && code < 300 ? conn.getInputStream() : conn.getErrorStream(),
+                        StandardCharsets.UTF_8
+                ));
+                StringBuilder sb = new StringBuilder();
+                String line;
+                while ((line = reader.readLine()) != null) sb.append(line);
+                reader.close();
+
+                if (code >= 200 && code < 300) {
+                    JSONObject json = new JSONObject(sb.toString());
+                    String reply = json.getJSONArray("candidates")
+                            .getJSONObject(0)
+                            .getJSONObject("content")
+                            .getJSONArray("parts")
+                            .getJSONObject(0)
+                            .getString("text");
+                    speak(reply.trim());
+                } else {
+                    speak("Fehler " + code);
+                }
+            } catch (Exception e) {
+                speak("Verbindungsfehler.");
+            }
+        }).start();
+    }
+
+    private void speak(String text) {
+        runOnUiThread(() -> {
+            setStatus(COLOR_SPEAKING, text);
+            if (tts != null) {
+                Bundle params = new Bundle();
+                tts.speak(text, TextToSpeech.QUEUE_FLUSH, params, "glitch_utt");
+            } else {
+                handler.postDelayed(this::finishSpeaking, 3000);
+            }
+        });
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (speechRecognizer != null) speechRecognizer.destroy();
+        if (tts != null) {
+            tts.stop();
+            tts.shutdown();
+        }
+        super.onDestroy();
     }
 }
