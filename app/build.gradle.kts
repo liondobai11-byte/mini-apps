@@ -7,11 +7,11 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "de.lion.glitch"
+        applicationId = "de.lion.glitch.assistant"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "2.0"
         resValue("string", "app_name", "Glitch")
     }
 }
