@@ -56,6 +56,19 @@ public class GlitchService extends Service {
         }
     }
 
+    private boolean containsWakeWord(String text) {
+        String lower = text.toLowerCase(Locale.GERMAN);
+        return lower.contains("glitch")
+                || lower.contains("glitsch")
+                || lower.contains("gitsch")
+                || lower.contains("kitsch")
+                || lower.contains("glick")
+                || lower.contains("klich")
+                || lower.contains("glits")
+                || lower.contains("hey glitch")
+                || lower.contains("hey glitsch");
+    }
+
     private void initRecognizer() {
         if (speechRecognizer != null) speechRecognizer.destroy();
         speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
@@ -73,7 +86,7 @@ public class GlitchService extends Service {
 
             @Override
             public void onError(int error) {
-                if (!isDestroyed) handler.postDelayed(GlitchService.this::restartListening, 600);
+                if (!isDestroyed) handler.postDelayed(GlitchService.this::restartListening, 300);
             }
 
             @Override
@@ -83,7 +96,7 @@ public class GlitchService extends Service {
                 if (matches != null && !matches.isEmpty()) {
                     checkForWakeWord(matches.get(0));
                 } else {
-                    handler.postDelayed(GlitchService.this::restartListening, 400);
+                    handler.postDelayed(GlitchService.this::restartListening, 200);
                 }
             }
 
@@ -92,7 +105,9 @@ public class GlitchService extends Service {
                 if (isDestroyed) return;
                 ArrayList<String> matches = partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                 if (matches != null && !matches.isEmpty()) {
-                    checkForWakeWord(matches.get(0));
+                    if (containsWakeWord(matches.get(0))) {
+                        wakeUpApp(matches.get(0));
+                    }
                 }
             }
 
@@ -101,10 +116,10 @@ public class GlitchService extends Service {
     }
 
     private void checkForWakeWord(String text) {
-        if (text.toLowerCase(Locale.GERMAN).contains("glitch")) {
+        if (containsWakeWord(text)) {
             wakeUpApp(text);
         } else {
-            handler.postDelayed(this::restartListening, 400);
+            handler.postDelayed(this::restartListening, 200);
         }
     }
 
@@ -132,7 +147,7 @@ public class GlitchService extends Service {
                 speechRecognizer.cancel();
                 speechRecognizer.startListening(recognizerIntent);
             } catch (Exception e) {
-                handler.postDelayed(this::restartListening, 1000);
+                handler.postDelayed(this::restartListening, 600);
             }
         });
     }

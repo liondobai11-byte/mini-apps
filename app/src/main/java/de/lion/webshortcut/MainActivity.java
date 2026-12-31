@@ -57,7 +57,8 @@ public class MainActivity extends Activity {
     private static final int COLOR_THINKING = Color.parseColor("#0088FF");
     private static final int COLOR_SPEAKING = Color.parseColor("#FF2222");
 
-    private static final long LISTEN_TIMEOUT_MS = 5000; // 5 Sekunden warten
+    private static final long LISTEN_TIMEOUT_MS = 5000;
+    private static final int MAX_MEMORY_TURNS = 10;
 
     private FrameLayout rootLayout;
     private TextView statusText;
@@ -72,6 +73,9 @@ public class MainActivity extends Activity {
 
     private boolean isAwake = false;
     private boolean isBusy = false;
+
+    // Gedächtnis (speichert die letzten Fragen & Antworten als JSON)
+    private JSONArray chatHistory = new JSONArray();
 
     private final Runnable listenTimeoutRunnable = () -> {
         if (isAwake && !isBusy) {
@@ -145,15 +149,33 @@ public class MainActivity extends Activity {
             intent.removeExtra("wake_text");
             if (wakeText != null && !isBusy) {
                 isAwake = true;
-                setStatus(COLOR_LISTENING, "");
+                setStatus(COLOR_LISTENING, "Ich höre...");
                 handleSpokenText(wakeText);
             }
         }
     }
 
+    private boolean containsWakeWord(String text) {
+        String lower = text.toLowerCase(Locale.GERMAN);
+        return lower.contains("glitch")
+                || lower.contains("glitsch")
+                || lower.contains("gitsch")
+                || lower.contains("kitsch")
+                || lower.contains("glick")
+                || lower.contains("klich")
+                || lower.contains("glits");
+    }
+
+    private String cleanPrompt(String spoken) {
+        return spoken
+                .replaceAll("(?i)\\b(hey|hallo|hi|ok|okay)\\b", "")
+                .replaceAll("(?i)\\b(glitch|glitsch|gitsch|kitsch|glick|klich|glits)\\b", "")
+                .trim();
+    }
+
     private void startListeningWindow() {
         isAwake = true;
-        setStatus(COLOR_LISTENING, "");
+        setStatus(COLOR_LISTENING, "Ich höre...");
         resetListenTimeout();
         restartListening();
     }
@@ -242,7 +264,6 @@ public class MainActivity extends Activity {
                 tts.setLanguage(Locale.GERMAN);
                 tts.setSpeechRate(1.05f);
                 tts.setPitch(0.95f);
-
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                     Set<Voice> voices = tts.getVoices();
                     if (voices != null) {
@@ -254,27 +275,13 @@ public class MainActivity extends Activity {
                                 }
                             }
                         }
-                        if (bestVoice != null) {
-                            tts.setVoice(bestVoice);
-                        }
+                        if (bestVoice != null) tts.setVoice(bestVoice);
                     }
                 }
-
                 tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-                    @Override
-                    public void onStart(String utteranceId) {
-                        setStatus(COLOR_SPEAKING, statusText.getText().toString());
-                    }
-
-                    @Override
-                    public void onDone(String utteranceId) {
-                        finishSpeaking();
-                    }
-
-                    @Override
-                    public void onError(String utteranceId) {
-                        finishSpeaking();
-                    }
+                    @Override public void onStart(String utteranceId) {}
+                    @Override public void onDone(String utteranceId) { finishSpeaking(); }
+                    @Override public void onError(String utteranceId) { finishSpeaking(); }
                 });
             }
         });
@@ -312,15 +319,12 @@ public class MainActivity extends Activity {
             showModernSettingsDialog();
         } else {
             initSpeechRecognizer();
-            if (!isBusy && !isAwake) {
-                setStatus(COLOR_STANDBY, "");
-            }
+            if (!isBusy && !isAwake) setStatus(COLOR_STANDBY, "");
         }
     }
 
     private String getApiKey() {
-        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-        return prefs.getString(KEY_API, "");
+        return getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_API, "");
     }
 
     private void showModernSettingsDialog() {
@@ -351,18 +355,10 @@ public class MainActivity extends Activity {
         title.setGravity(Gravity.CENTER);
         card.addView(title);
 
-        TextView subtitle = new TextView(this);
-        subtitle.setText("Gemini API-Schlüssel");
-        subtitle.setTextColor(Color.parseColor("#888888"));
-        subtitle.setTextSize(13);
-        subtitle.setGravity(Gravity.CENTER);
-        subtitle.setPadding(0, dp(4), 0, dp(16));
-        card.addView(subtitle);
-
         final EditText input = new EditText(this);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         input.setText(getApiKey());
-        input.setHint("API-Key hier einfügen...");
+        input.setHint("Gemini API-Key...");
         input.setHintTextColor(Color.parseColor("#555555"));
         input.setTextColor(Color.WHITE);
         input.setPadding(dp(16), dp(14), dp(16), dp(14));
@@ -377,26 +373,13 @@ public class MainActivity extends Activity {
         buttons.setGravity(Gravity.END);
         buttons.setPadding(0, dp(20), 0, 0);
 
-        Button cancelBtn = new Button(this);
-        cancelBtn.setText("Abbrechen");
-        cancelBtn.setTextColor(Color.parseColor("#AAAAAA"));
-        cancelBtn.setAllCaps(false);
-        GradientDrawable cancelBg = new GradientDrawable();
-        cancelBg.setColor(Color.parseColor("#262626"));
-        cancelBg.setCornerRadius(dp(20));
-        cancelBtn.setBackground(cancelBg);
-        cancelBtn.setPadding(dp(18), dp(10), dp(18), dp(10));
-        cancelBtn.setOnClickListener(v -> {
-            dialog.dismiss();
-            setStatus(COLOR_STANDBY, "");
-        });
-
-        LinearLayout.LayoutParams cancelLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-        );
-        cancelLp.setMargins(0, 0, dp(12), 0);
-        buttons.addView(cancelBtn, cancelLp);
+        Button clearBtn = new Button(this);
+        clearBtn.setText("Gedächtnis leeren");
+        clearBtn.setTextColor(Color.parseColor("#FF6666"));
+        clearBtn.setAllCaps(false);
+        clearBtn.setBackgroundColor(Color.TRANSPARENT);
+        clearBtn.setOnClickListener(v -> chatHistory = new JSONArray());
+        buttons.addView(clearBtn);
 
         Button saveBtn = new Button(this);
         saveBtn.setText("Speichern");
@@ -409,8 +392,7 @@ public class MainActivity extends Activity {
         saveBtn.setBackground(saveBg);
         saveBtn.setPadding(dp(22), dp(10), dp(22), dp(10));
         saveBtn.setOnClickListener(v -> {
-            String key = input.getText().toString().trim();
-            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_API, key).apply();
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_API, input.getText().toString().trim()).apply();
             dialog.dismiss();
             initSpeechRecognizer();
             setStatus(COLOR_STANDBY, "");
@@ -418,19 +400,12 @@ public class MainActivity extends Activity {
         buttons.addView(saveBtn);
 
         card.addView(buttons);
-
-        FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(
-                dp(360),
-                FrameLayout.LayoutParams.WRAP_CONTENT
-        );
-        dialog.setContentView(card, cardLp);
+        dialog.setContentView(card, new FrameLayout.LayoutParams(dp(360), FrameLayout.LayoutParams.WRAP_CONTENT));
         dialog.show();
     }
 
     private void initSpeechRecognizer() {
-        if (speechRecognizer != null) {
-            speechRecognizer.destroy();
-        }
+        if (speechRecognizer != null) speechRecognizer.destroy();
         speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
         recognizerIntent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
         recognizerIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
@@ -449,7 +424,6 @@ public class MainActivity extends Activity {
             @Override
             public void onError(int error) {
                 if (!isBusy && isAwake) {
-                    // Während des 5-Sekunden-Fensters weiter zuhören
                     handler.postDelayed(MainActivity.this::restartListening, 300);
                 }
             }
@@ -465,7 +439,17 @@ public class MainActivity extends Activity {
                 }
             }
 
-            @Override public void onPartialResults(Bundle partialResults) {}
+            @Override
+            public void onPartialResults(Bundle partialResults) {
+                if (isBusy || !isAwake) return;
+                ArrayList<String> matches = partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                if (matches != null && !matches.isEmpty()) {
+                    String live = matches.get(0);
+                    runOnUiThread(() -> statusText.setText(live));
+                    resetListenTimeout();
+                }
+            }
+
             @Override public void onEvent(int eventType, Bundle params) {}
         });
     }
@@ -477,34 +461,25 @@ public class MainActivity extends Activity {
                 speechRecognizer.cancel();
                 speechRecognizer.startListening(recognizerIntent);
             } catch (Exception e) {
-                handler.postDelayed(this::restartListening, 500);
+                handler.postDelayed(this::restartListening, 400);
             }
         });
     }
 
     private void handleSpokenText(String spoken) {
-        String lower = spoken.toLowerCase(Locale.GERMAN);
-        if (isAwake || lower.contains("glitch")) {
-            // Wake-Word und Füllwörter wie "hey" / "hallo" entfernen, um zu prüfen, ob noch eine Frage kam
-            String prompt = spoken
-                    .replaceAll("(?i)\\b(hey|hallo|hi|ok|okay)\\b", "")
-                    .replaceAll("(?i)\\bglitch\\b", "")
-                    .trim();
-
+        if (isAwake || containsWakeWord(spoken)) {
+            String prompt = cleanPrompt(spoken);
             if (prompt.isEmpty()) {
-                // Nur der Name wurde genannt -> still bleiben & 5 Sekunden weiter zuhören
                 isAwake = true;
-                setStatus(COLOR_LISTENING, "");
+                setStatus(COLOR_LISTENING, "Ich höre...");
                 resetListenTimeout();
                 restartListening();
                 return;
             }
-
-            // Es wurde noch etwas gesagt -> Timer stoppen & antworten!
             cancelListenTimeout();
             isBusy = true;
             isAwake = false;
-            setStatus(COLOR_THINKING, "");
+            setStatus(COLOR_THINKING, prompt);
             askGemini(prompt);
         } else {
             isAwake = false;
@@ -512,23 +487,39 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void addMemory(String role, String text) {
+        try {
+            JSONObject part = new JSONObject().put("text", text);
+            JSONObject entry = new JSONObject()
+                    .put("role", role)
+                    .put("parts", new JSONArray().put(part));
+            chatHistory.put(entry);
+            while (chatHistory.length() > MAX_MEMORY_TURNS) {
+                chatHistory.remove(0);
+            }
+        } catch (Exception ignored) {}
+    }
+
     private void askGemini(String prompt) {
         new Thread(() -> {
             try {
-                String apiKey = getApiKey();
-                URL url = new URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent?key=" + apiKey);
+                addMemory("user", prompt);
+
+                JSONObject sysPart = new JSONObject().put("text",
+                        "Du bist Glitch, ein kurzer, freundlicher deutscher Sprachassistent. Antworte in maximal 2 Sätzen.");
+                JSONObject sysInst = new JSONObject().put("parts", new JSONArray().put(sysPart));
+
+                JSONObject body = new JSONObject()
+                        .put("system_instruction", sysInst)
+                        .put("contents", chatHistory);
+
+                URL url = new URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent?key=" + getApiKey());
                 HttpURLConnection conn = (HttpURLConnection) url.openConnection();
                 conn.setRequestMethod("POST");
                 conn.setRequestProperty("Content-Type", "application/json");
                 conn.setConnectTimeout(15000);
                 conn.setReadTimeout(15000);
                 conn.setDoOutput(true);
-
-                JSONObject part = new JSONObject();
-                part.put("text", "Antworte kurz, freundlich und auf Deutsch (maximal 2 Sätze): " + prompt);
-                JSONArray parts = new JSONArray().put(part);
-                JSONObject content = new JSONObject().put("parts", parts);
-                JSONObject body = new JSONObject().put("contents", new JSONArray().put(content));
 
                 try (OutputStream os = conn.getOutputStream()) {
                     os.write(body.toString().getBytes(StandardCharsets.UTF_8));
@@ -537,37 +528,33 @@ public class MainActivity extends Activity {
                 int code = conn.getResponseCode();
                 BufferedReader reader = new BufferedReader(new InputStreamReader(
                         code >= 200 && code < 300 ? conn.getInputStream() : conn.getErrorStream(),
-                        StandardCharsets.UTF_8
-                ));
+                        StandardCharsets.UTF_8));
                 StringBuilder sb = new StringBuilder();
                 String line;
                 while ((line = reader.readLine()) != null) sb.append(line);
                 reader.close();
 
                 if (code >= 200 && code < 300) {
-                    JSONObject json = new JSONObject(sb.toString());
-                    String reply = json.getJSONArray("candidates")
-                            .getJSONObject(0)
-                            .getJSONObject("content")
-                            .getJSONArray("parts")
-                            .getJSONObject(0)
-                            .getString("text");
-                    speak(reply.trim());
+                    String reply = new JSONObject(sb.toString())
+                            .getJSONArray("candidates").getJSONObject(0)
+                            .getJSONObject("content").getJSONArray("parts")
+                            .getJSONObject(0).getString("text").trim();
+                    addMemory("model", reply);
+                    speak(prompt, reply);
                 } else {
-                    speak("Fehler " + code);
+                    speak(prompt, "Fehler " + code);
                 }
             } catch (Exception e) {
-                speak("Verbindungsfehler.");
+                speak(prompt, "Verbindungsfehler.");
             }
         }).start();
     }
 
-    private void speak(String text) {
+    private void speak(String userPrompt, String reply) {
         runOnUiThread(() -> {
-            setStatus(COLOR_SPEAKING, "");
+            setStatus(COLOR_SPEAKING, userPrompt + "\n\n" + reply);
             if (tts != null) {
-                Bundle params = new Bundle();
-                tts.speak(text, TextToSpeech.QUEUE_FLUSH, params, "glitch_utt");
+                tts.speak(reply, TextToSpeech.QUEUE_FLUSH, new Bundle(), "glitch_utt");
             } else {
                 handler.postDelayed(this::finishSpeaking, 3000);
             }
@@ -579,10 +566,7 @@ public class MainActivity extends Activity {
         cancelListenTimeout();
         if (colorAnimator != null) colorAnimator.cancel();
         if (speechRecognizer != null) speechRecognizer.destroy();
-        if (tts != null) {
-            tts.stop();
-            tts.shutdown();
-        }
+        if (tts != null) { tts.stop(); tts.shutdown(); }
         super.onDestroy();
     }
 }
