@@ -793,7 +793,7 @@ public class MainActivity extends Activity {
 
         // Timer stellen (z.B. "Timer 5 Minuten" oder "Timer 30 Sekunden")
         if (lower.contains("timer")) {
-            Matcher m = Pattern.compile("(\d+)\s*(sekund|minut|stund)").matcher(lower);
+            Matcher m = Pattern.compile("(\\d+)\\s*(sekund|minut|stund)").matcher(lower);
             if (m.find()) {
                 int amount = Integer.parseInt(m.group(1));
                 String unit = m.group(2);
