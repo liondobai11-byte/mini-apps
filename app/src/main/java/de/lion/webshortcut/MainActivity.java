@@ -221,7 +221,8 @@ public class MainActivity extends Activity {
         clockView = new TextClock(this);
         clockView.setFormat24Hour("HH:mm");
         clockView.setFormat12Hour("HH:mm");
-        clockView.setTextColor(Color.parseColor("#66B2FF"));
+        clockView.setTextColor(Color.parseColor("#80C4FF"));
+        clockView.setShadowLayer(32f, 0f, 0f, Color.parseColor("#3B8FF3"));
         clockView.setShadowLayer(22f, 0f, 0f, Color.parseColor("#3B8FF3"));
         clockView.setTextSize(84);
         clockView.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
@@ -229,12 +230,13 @@ public class MainActivity extends Activity {
         idleDashboard.addView(clockView);
 
         xboxFriendsView = new TextView(this);
-        xboxFriendsView.setTextColor(Color.parseColor("#F0F6FC"));
+        xboxFriendsView.setTextColor(Color.parseColor("#FFFFFF"));
+        xboxFriendsView.setShadowLayer(12f, 0f, 0f, Color.parseColor("#88FFFFFF"));
         xboxFriendsView.setShadowLayer(10f, 0f, 0f, Color.parseColor("#66FFFFFF"));
         xboxFriendsView.setTextSize(15);
         xboxFriendsView.setGravity(Gravity.CENTER);
         xboxFriendsView.setPadding(0, dp(10), 0, 0);
-        xboxFriendsView.setText("");
+        xboxFriendsView.setText("Xbox: Lädt Freunde...");
         idleDashboard.addView(xboxFriendsView);
 
         FrameLayout.LayoutParams dashLp = new FrameLayout.LayoutParams(
@@ -651,6 +653,7 @@ public class MainActivity extends Activity {
                     .putString(KEY_XBOX_API, xboxInput.getText().toString().trim())
                     .putString(KEY_VOICE, chosenVoice)
                     .apply();
+            fetchXboxFriends();
             dialog.dismiss();
             isBusy = true;
             isAwake = false;
