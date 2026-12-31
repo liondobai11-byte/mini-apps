@@ -218,7 +218,7 @@ public class MainActivity extends Activity {
         clockView.setFormat12Hour("HH:mm");
         clockView.setTextColor(Color.parseColor("#3B8FF3"));
         clockView.setTextSize(84);
-        clockView.setTypeface(Typeface.create("cursive", Typeface.BOLD));
+        clockView.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         clockView.setGravity(Gravity.CENTER);
         idleDashboard.addView(clockView);
 
