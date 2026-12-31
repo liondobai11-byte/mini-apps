@@ -366,7 +366,7 @@ public class MainActivity extends Activity {
         if (hasFocus) hideSystemUI();
     }
 
-    private void // setScreenBrightness(float brightness) {
+    private void setScreenBrightness(float brightness) {
         WindowManager.LayoutParams lp = getWindow().getAttributes();
         lp.screenBrightness = brightness;
         getWindow().setAttributes(lp);
