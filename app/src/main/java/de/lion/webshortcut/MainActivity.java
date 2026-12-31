@@ -1058,8 +1058,7 @@ public class MainActivity extends Activity {
                             if (!presenceText.isEmpty() && !"Online".equalsIgnoreCase(presenceText)) {
                                 onlineList.append(" — ").append(presenceText);
                             }
-                            onlineList.append("
-");
+                            onlineList.append("\n");
                         }
                     }
                 }
