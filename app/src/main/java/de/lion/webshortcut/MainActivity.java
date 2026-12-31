@@ -153,7 +153,7 @@ public class MainActivity extends Activity {
         borderDrawable = new GradientDrawable();
         borderDrawable.setColor(Color.BLACK);
         borderDrawable.setCornerRadius(dp(36));
-        borderDrawable.setStroke(dp(14), COLOR_STANDBY);
+        borderDrawable.setStroke(dp(8), COLOR_STANDBY);
         rootLayout.setBackground(borderDrawable);
 
         statusText = new TextView(this);
@@ -322,7 +322,7 @@ public class MainActivity extends Activity {
         colorAnimator.setDuration(600);
         colorAnimator.addUpdateListener(animator -> {
             int animatedColor = (int) animator.getAnimatedValue();
-            borderDrawable.setStroke(dp(14), animatedColor);
+            borderDrawable.setStroke(dp(8), animatedColor);
             currentBorderColor = animatedColor;
         });
         colorAnimator.start();
@@ -339,7 +339,7 @@ public class MainActivity extends Activity {
         pulseAnimator.setRepeatCount(ValueAnimator.INFINITE);
         pulseAnimator.addUpdateListener(anim -> {
             int c = (int) anim.getAnimatedValue();
-            borderDrawable.setStroke(dp(14), c);
+            borderDrawable.setStroke(dp(8), c);
             currentBorderColor = c;
         });
         pulseAnimator.start();
@@ -468,9 +468,9 @@ public class MainActivity extends Activity {
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(24), dp(20), dp(24), dp(20));
         GradientDrawable cardBg = new GradientDrawable();
-        cardBg.setColor(Color.parseColor("#141414"));
+        cardBg.setColor(Color.parseColor("#161B26"));
         cardBg.setCornerRadius(dp(24));
-        cardBg.setStroke(dp(2), Color.parseColor("#2A2A2A"));
+        cardBg.setStroke(dp(1), Color.parseColor("#2E374A"));
         card.setBackground(cardBg);
 
         TextView title = new TextView(this);
@@ -492,7 +492,7 @@ public class MainActivity extends Activity {
         apiInput.setTextSize(14);
         apiInput.setPadding(dp(14), dp(10), dp(14), dp(10));
         GradientDrawable inputBg = new GradientDrawable();
-        inputBg.setColor(Color.parseColor("#222222"));
+        inputBg.setColor(Color.parseColor("#222938"));
         inputBg.setCornerRadius(dp(14));
         apiInput.setBackground(inputBg);
         card.addView(apiInput);
@@ -504,7 +504,7 @@ public class MainActivity extends Activity {
         voicesBtn.setAllCaps(false);
         voicesBtn.setTextSize(14);
         GradientDrawable voiceBtnBg = new GradientDrawable();
-        voiceBtnBg.setColor(Color.parseColor("#262626"));
+        voiceBtnBg.setColor(Color.parseColor("#262F40"));
         voiceBtnBg.setCornerRadius(dp(14));
         voicesBtn.setBackground(voiceBtnBg);
         LinearLayout.LayoutParams vLp = new LinearLayout.LayoutParams(
@@ -578,7 +578,7 @@ public class MainActivity extends Activity {
         promptInput.setMaxLines(3);
         promptInput.setPadding(dp(14), dp(10), dp(14), dp(10));
         GradientDrawable promptBg = new GradientDrawable();
-        promptBg.setColor(Color.parseColor("#222222"));
+        promptBg.setColor(Color.parseColor("#222938"));
         promptBg.setCornerRadius(dp(14));
         promptInput.setBackground(promptBg);
         card.addView(promptInput);
@@ -630,6 +630,34 @@ public class MainActivity extends Activity {
         buttons.addView(saveBtn);
 
         card.addView(buttons);
+
+        // Button "Beenden" (stoppt Service, Mikrofon & App komplett)
+        Button exitBtn = new Button(this);
+        exitBtn.setText("Beenden");
+        exitBtn.setTextColor(Color.parseColor("#FF6B6B"));
+        exitBtn.setAllCaps(false);
+        exitBtn.setTextSize(14);
+        exitBtn.setTypeface(null, Typeface.BOLD);
+        GradientDrawable exitBtnBg = new GradientDrawable();
+        exitBtnBg.setColor(Color.parseColor("#2A161A"));
+        exitBtnBg.setCornerRadius(dp(14));
+        exitBtnBg.setStroke(dp(1), Color.parseColor("#5C252E"));
+        exitBtn.setBackground(exitBtnBg);
+        LinearLayout.LayoutParams eLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        eLp.setMargins(0, dp(10), 0, 0);
+        exitBtn.setLayoutParams(eLp);
+        exitBtn.setOnClickListener(v -> {
+            dialog.dismiss();
+            stopPulse();
+            cancelLocalTimer();
+            stopService(new Intent(this, GlitchService.class));
+            finishAffinity();
+        });
+        card.addView(exitBtn);
+
         dialog.setContentView(card, new FrameLayout.LayoutParams(dp(360), FrameLayout.LayoutParams.WRAP_CONTENT));
         dialog.show();
     }
