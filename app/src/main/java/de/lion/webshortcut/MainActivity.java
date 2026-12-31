@@ -5,7 +5,10 @@ import android.animation.ArgbEvaluator;
 import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.Dialog;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
@@ -72,6 +75,29 @@ public class MainActivity extends Activity {
     private Handler handler = new Handler(Looper.getMainLooper());
 
     private boolean isAwake = false;
+
+    private final BroadcastReceiver serviceReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            String action = intent.getAction();
+            String text = intent.getStringExtra("text");
+            if (text == null || isBusy) return;
+
+            if (GlitchService.ACTION_WAKE_UI.equals(action) || GlitchService.ACTION_LIVE_TEXT.equals(action)) {
+                isAwake = true;
+                runOnUiThread(() -> {
+                    animateBorderColor(COLOR_LISTENING);
+                    getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    setScreenBrightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE);
+                    statusText.setText(text);
+                });
+            } else if (GlitchService.ACTION_FINAL_TEXT.equals(action)) {
+                isAwake = true;
+                handleSpokenText(text);
+            }
+        }
+    };
+
     private boolean isBusy = false;
 
     // Gedächtnis (speichert die letzten Fragen & Antworten als JSON)
@@ -132,6 +158,17 @@ public class MainActivity extends Activity {
             return true;
         });
 
+
+        IntentFilter filter = new IntentFilter();
+        filter.addAction(GlitchService.ACTION_WAKE_UI);
+        filter.addAction(GlitchService.ACTION_LIVE_TEXT);
+        filter.addAction(GlitchService.ACTION_FINAL_TEXT);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(serviceReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(serviceReceiver, filter);
+        }
+
         initTTS();
         checkPermissionsAndStart();
         handleIntentWake(getIntent());
@@ -144,7 +181,19 @@ public class MainActivity extends Activity {
     }
 
     private void handleIntentWake(Intent intent) {
-        if (intent != null && intent.hasExtra("wake_text")) {
+        if (intent != null && intent.hasExtra("live_wake_text")) {
+            String liveText = intent.getStringExtra("live_wake_text");
+            intent.removeExtra("live_wake_text");
+            if (liveText != null && !isBusy) {
+                isAwake = true;
+                runOnUiThread(() -> {
+                    animateBorderColor(COLOR_LISTENING);
+                    getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    setScreenBrightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE);
+                    statusText.setText(liveText);
+                });
+            }
+        } else if (intent != null && intent.hasExtra("wake_text")) {
             String wakeText = intent.getStringExtra("wake_text");
             intent.removeExtra("wake_text");
             if (wakeText != null && !isBusy) {
@@ -567,6 +616,7 @@ public class MainActivity extends Activity {
         if (colorAnimator != null) colorAnimator.cancel();
         if (speechRecognizer != null) speechRecognizer.destroy();
         if (tts != null) { tts.stop(); tts.shutdown(); }
+        try { unregisterReceiver(serviceReceiver); } catch (Exception ignored) {}
         super.onDestroy();
     }
 }
