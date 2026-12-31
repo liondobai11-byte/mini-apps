@@ -61,7 +61,7 @@ public class MainActivity extends Activity {
     private static final String PREFS = "GlitchPrefs";
     private static final String KEY_API = "gemini_api_key";
     private static final String KEY_VOICE = "gemini_voice";
-    private static final String[] GEMINI_VOICES = {"Puck", "Charon", "Kore", "Fenrir", "Aoede", "Android-TTS (Offline)"};
+    private static final String[] GEMINI_VOICES = {"Lyra", "Puck", "Charon", "Kore", "Fenrir", "Aoede", "Android-TTS (Offline)"};
     private AudioTrack currentAudioTrack;
 
     private static final int COLOR_STANDBY = Color.BLACK;
@@ -642,7 +642,7 @@ public class MainActivity extends Activity {
                 conn.setRequestMethod("POST");
                 conn.setRequestProperty("Content-Type", "application/json");
                 conn.setConnectTimeout(15000);
-                conn.setReadTimeout(20000);
+                conn.setReadTimeout(10000);
                 conn.setDoOutput(true);
 
                 JSONObject voiceCfg = new JSONObject().put("voiceName", voiceName);
@@ -688,11 +688,11 @@ public class MainActivity extends Activity {
                             sampleRate,
                             AudioFormat.CHANNEL_OUT_MONO,
                             AudioFormat.ENCODING_PCM_16BIT,
-                            bufSize,
-                            AudioTrack.MODE_STATIC
+                            minBuf,
+                            AudioTrack.MODE_STREAM
                     );
-                    currentAudioTrack.write(pcm, 0, pcm.length);
                     currentAudioTrack.play();
+                    currentAudioTrack.write(pcm, 0, pcm.length);
 
                     long durationMs = (long) ((pcm.length / 2.0 / sampleRate) * 1000) + 250;
                     handler.postDelayed(this::finishSpeaking, durationMs);
