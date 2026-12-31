@@ -106,10 +106,10 @@ public class GlitchService extends Service {
                     String text = matches.get(0);
                     if (isAwakeInUtterance || containsWakeWord(text)) {
                         isAwakeInUtterance = false;
-                        Intent finalIntent = new Intent(ACTION_FINAL_TEXT);
+                        Intent finalIntent = new Intent(ACTION_FINAL_TEXT).setPackage(getPackageName());
                         finalIntent.putExtra("text", text);
                         sendBroadcast(finalIntent);
-                        stopSelf();
+                        handler.postDelayed(GlitchService.this::stopSelf, 300);
                         return;
                     }
                 }
@@ -127,7 +127,7 @@ public class GlitchService extends Service {
                         isAwakeInUtterance = true;
                         wakeScreenAndOpenUI(text);
                     } else if (isAwakeInUtterance) {
-                        Intent liveIntent = new Intent(ACTION_LIVE_TEXT);
+                        Intent liveIntent = new Intent(ACTION_LIVE_TEXT).setPackage(getPackageName());
                         liveIntent.putExtra("text", text);
                         sendBroadcast(liveIntent);
                     }
@@ -153,7 +153,7 @@ public class GlitchService extends Service {
         intent.putExtra("live_wake_text", initialText);
         startActivity(intent);
 
-        Intent wakeBroadcast = new Intent(ACTION_WAKE_UI);
+        Intent wakeBroadcast = new Intent(ACTION_WAKE_UI).setPackage(getPackageName());
         wakeBroadcast.putExtra("text", initialText);
         sendBroadcast(wakeBroadcast);
     }
