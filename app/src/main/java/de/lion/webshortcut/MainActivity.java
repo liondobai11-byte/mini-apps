@@ -513,6 +513,36 @@ public class MainActivity extends Activity {
         });
         card.addView(voicesBtn);
 
+        // Button "Vorstellen / Testen"
+        Button testBtn = new Button(this);
+        testBtn.setText("Vorstellen / Testen");
+        testBtn.setTextColor(Color.WHITE);
+        testBtn.setAllCaps(false);
+        testBtn.setTextSize(14);
+        GradientDrawable testBtnBg = new GradientDrawable();
+        testBtnBg.setColor(Color.parseColor("#1E3A5F"));
+        testBtnBg.setCornerRadius(dp(14));
+        testBtn.setBackground(testBtnBg);
+        LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        tLp.setMargins(0, 0, 0, dp(12));
+        testBtn.setLayoutParams(tLp);
+        testBtn.setOnClickListener(v -> {
+            String chosenVoice = selectedVoice[0];
+            prefs.edit()
+                    .putString(KEY_API, apiInput.getText().toString().trim())
+                    .putString(KEY_VOICE, chosenVoice)
+                    .apply();
+            dialog.dismiss();
+            isBusy = true;
+            isAwake = false;
+            speak("Test", "Hallo! Ich bin Glitch. Ich höre zu und bin bereit.");
+        });
+        card.addView(testBtn);
+
+
         // System-Prompt (token-sparend)
         TextView promptLabel = new TextView(this);
         promptLabel.setText("System-Prompt (token-sparend)");
