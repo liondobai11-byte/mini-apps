@@ -104,8 +104,7 @@ public class MainActivity extends Activity {
             if (idleDashboard != null) {
                 float shiftX = (float) ((Math.random() - 0.5) * dp(12));
                 float shiftY = (float) ((Math.random() - 0.5) * dp(12));
-                idleDashboard.setTranslationX(shiftX);
-                idleDashboard.setTranslationY(shiftY);
+                idleDashboard.animate().translationX(shiftX).translationY(shiftY).setDuration(800).start();
             }
             handler.postDelayed(this, 300_000L);
         }
@@ -246,7 +245,6 @@ public class MainActivity extends Activity {
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 Gravity.CENTER
         );
-        idleDashboard.setLayerType(View.LAYER_TYPE_NONE, null);
         rootLayout.addView(idleDashboard, dashLp);
 
         android.view.WindowManager.LayoutParams lpBright = getWindow().getAttributes();
