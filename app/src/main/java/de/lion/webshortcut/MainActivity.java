@@ -106,7 +106,7 @@ public class MainActivity extends Activity {
                 float shiftY = (float) ((Math.random() - 0.5) * dp(12));
                 idleDashboard.animate().translationX(shiftX).translationY(shiftY).setDuration(800).start();
             }
-            handler.postDelayed(this, 60_000L);
+            handler.postDelayed(this, 300_000L);
         }
     };
 
@@ -247,8 +247,7 @@ public class MainActivity extends Activity {
         rootLayout.addView(idleDashboard, dashLp);
 
         setContentView(rootLayout);
-        handler.postDelayed(xboxRefreshTask, 1500);
-
+        
         rootLayout.setOnClickListener(v -> {
             if (isBusy) {
                 // Sofort unterbrechen und zurück in den Standby (kein Zuhören per Tipp)
@@ -1256,6 +1255,20 @@ public class MainActivity extends Activity {
             volDownPressed = false;
         }
         return super.onKeyUp(keyCode, event);
+    }
+
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        handler.removeCallbacks(xboxRefreshTask);
+        handler.postDelayed(xboxRefreshTask, 1000);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        handler.removeCallbacks(xboxRefreshTask);
     }
 
     @Override
