@@ -101,6 +101,11 @@ public class MainActivity extends Activity {
         @Override
         public void run() {
             fetchXboxFriends();
+            if (idleDashboard != null) {
+                float shiftX = (float) ((Math.random() - 0.5) * dp(12));
+                float shiftY = (float) ((Math.random() - 0.5) * dp(12));
+                idleDashboard.animate().translationX(shiftX).translationY(shiftY).setDuration(800).start();
+            }
             handler.postDelayed(this, 60_000L);
         }
     };
@@ -216,14 +221,16 @@ public class MainActivity extends Activity {
         clockView = new TextClock(this);
         clockView.setFormat24Hour("HH:mm");
         clockView.setFormat12Hour("HH:mm");
-        clockView.setTextColor(Color.parseColor("#3B8FF3"));
+        clockView.setTextColor(Color.parseColor("#66B2FF"));
+        clockView.setShadowLayer(22f, 0f, 0f, Color.parseColor("#3B8FF3"));
         clockView.setTextSize(84);
         clockView.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         clockView.setGravity(Gravity.CENTER);
         idleDashboard.addView(clockView);
 
         xboxFriendsView = new TextView(this);
-        xboxFriendsView.setTextColor(Color.parseColor("#C9D1D9"));
+        xboxFriendsView.setTextColor(Color.parseColor("#F0F6FC"));
+        xboxFriendsView.setShadowLayer(10f, 0f, 0f, Color.parseColor("#66FFFFFF"));
         xboxFriendsView.setTextSize(15);
         xboxFriendsView.setGravity(Gravity.CENTER);
         xboxFriendsView.setPadding(0, dp(10), 0, 0);
