@@ -744,7 +744,22 @@ public class MainActivity extends Activity {
         });
         card.addView(exitBtn);
 
-        dialog.setContentView(card, new FrameLayout.LayoutParams(dp(360), FrameLayout.LayoutParams.WRAP_CONTENT));
+        ScrollView scrollView = new ScrollView(this);
+        scrollView.setFillViewport(true);
+        scrollView.addView(card);
+        dialog.setContentView(scrollView, new FrameLayout.LayoutParams(dp(360), FrameLayout.LayoutParams.WRAP_CONTENT));
+        dialog.setOnKeyListener((d, keyCode, event) -> {
+            if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
+                    scrollView.smoothScrollBy(0, dp(90));
+                    return true;
+                } else if (keyCode == KeyEvent.KEYCODE_VOLUME_UP) {
+                    scrollView.smoothScrollBy(0, -dp(90));
+                    return true;
+                }
+            }
+            return false;
+        });
         dialog.show();
     }
 
