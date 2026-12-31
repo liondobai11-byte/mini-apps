@@ -966,7 +966,8 @@ public class MainActivity extends Activity {
 
 
     private void fetchXboxFriends() {
-        String xboxKey = prefs.getString(KEY_XBOX_API, "").trim();
+        android.content.SharedPreferences sp = getSharedPreferences("glitch_prefs", MODE_PRIVATE);
+        String xboxKey = sp.getString(KEY_XBOX_API, "").trim();
         if (xboxKey.isEmpty()) {
             runOnUiThread(() -> {
                 if (xboxFriendsView != null) xboxFriendsView.setText("Xbox: OpenXBL-Key in Einstellungen eintragen");
