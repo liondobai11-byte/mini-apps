@@ -12,8 +12,8 @@ android {
         applicationId = "de.lion.glitch.assistant"
         minSdk = 24
         targetSdk = 34
-        versionCode = 10 + runNumber
-        versionName = "3.$runNumber"
+        versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1) + runNumber
+        versionName = "1.0." + (System.getenv("GITHUB_RUN_NUMBER") ?: "1")
         resValue("string", "app_name", "Albert")
     }
 }
