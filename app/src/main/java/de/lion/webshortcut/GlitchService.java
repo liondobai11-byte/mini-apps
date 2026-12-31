@@ -17,14 +17,21 @@ import android.speech.SpeechRecognizer;
 
 import java.util.ArrayList;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 public class GlitchService extends Service {
 
     private static final String CHANNEL_ID = "glitch_service_channel";
+    private static final Pattern WAKE_PATTERN = Pattern.compile(
+            "\\b(glitch|glitsch|glotsch|glatsch|glutsch|gletsch|gitsch|kitsch|klitsch|glits|glick|klich|glig|glitz|blitz)\\b",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
+    );
+
     private SpeechRecognizer speechRecognizer;
     private Intent recognizerIntent;
     private Handler handler = new Handler(Looper.getMainLooper());
     private boolean isDestroyed = false;
+    private boolean wakingUp = false;
 
     @Override
     public void onCreate() {
@@ -57,16 +64,8 @@ public class GlitchService extends Service {
     }
 
     private boolean containsWakeWord(String text) {
-        String lower = text.toLowerCase(Locale.GERMAN);
-        return lower.contains("glitch")
-                || lower.contains("glitsch")
-                || lower.contains("gitsch")
-                || lower.contains("kitsch")
-                || lower.contains("glick")
-                || lower.contains("klich")
-                || lower.contains("glits")
-                || lower.contains("hey glitch")
-                || lower.contains("hey glitsch");
+        if (text == null) return false;
+        return WAKE_PATTERN.matcher(text.toLowerCase(Locale.GERMAN)).find();
     }
 
     private void initRecognizer() {
@@ -76,6 +75,7 @@ public class GlitchService extends Service {
         recognizerIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
         recognizerIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "de-DE");
         recognizerIntent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+        recognizerIntent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
 
         speechRecognizer.setRecognitionListener(new RecognitionListener() {
             @Override public void onReadyForSpeech(Bundle params) {}
@@ -86,28 +86,28 @@ public class GlitchService extends Service {
 
             @Override
             public void onError(int error) {
-                if (!isDestroyed) handler.postDelayed(GlitchService.this::restartListening, 300);
+                if (!isDestroyed && !wakingUp) {
+                    handler.postDelayed(GlitchService.this::restartListening, 50);
+                }
             }
 
             @Override
             public void onResults(Bundle results) {
-                if (isDestroyed) return;
+                if (isDestroyed || wakingUp) return;
                 ArrayList<String> matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                if (matches != null && !matches.isEmpty()) {
-                    checkForWakeWord(matches.get(0));
+                if (matches != null && !matches.isEmpty() && containsWakeWord(matches.get(0))) {
+                    wakeUpApp(matches.get(0));
                 } else {
-                    handler.postDelayed(GlitchService.this::restartListening, 200);
+                    handler.postDelayed(GlitchService.this::restartListening, 50);
                 }
             }
 
             @Override
             public void onPartialResults(Bundle partialResults) {
-                if (isDestroyed) return;
+                if (isDestroyed || wakingUp) return;
                 ArrayList<String> matches = partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                if (matches != null && !matches.isEmpty()) {
-                    if (containsWakeWord(matches.get(0))) {
-                        wakeUpApp(matches.get(0));
-                    }
+                if (matches != null && !matches.isEmpty() && containsWakeWord(matches.get(0))) {
+                    wakeUpApp(matches.get(0));
                 }
             }
 
@@ -115,16 +115,11 @@ public class GlitchService extends Service {
         });
     }
 
-    private void checkForWakeWord(String text) {
-        if (containsWakeWord(text)) {
-            wakeUpApp(text);
-        } else {
-            handler.postDelayed(this::restartListening, 200);
-        }
-    }
-
     @SuppressWarnings("deprecation")
     private void wakeUpApp(String spokenText) {
+        if (wakingUp) return;
+        wakingUp = true;
+
         PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
         if (pm != null) {
             PowerManager.WakeLock wl = pm.newWakeLock(
@@ -141,13 +136,13 @@ public class GlitchService extends Service {
     }
 
     private void restartListening() {
-        if (isDestroyed || speechRecognizer == null) return;
+        if (isDestroyed || wakingUp || speechRecognizer == null) return;
         handler.post(() -> {
             try {
                 speechRecognizer.cancel();
                 speechRecognizer.startListening(recognizerIntent);
             } catch (Exception e) {
-                handler.postDelayed(this::restartListening, 600);
+                handler.postDelayed(this::restartListening, 200);
             }
         });
     }
