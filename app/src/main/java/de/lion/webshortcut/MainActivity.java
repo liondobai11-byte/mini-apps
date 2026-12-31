@@ -995,7 +995,7 @@ public class MainActivity extends Activity {
 
 
     private void fetchXboxFriends() {
-        android.content.SharedPreferences sp = getSharedPreferences("glitch_prefs", MODE_PRIVATE);
+        android.content.SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
         String xboxKey = sp.getString(KEY_XBOX_API, "").trim();
         if (xboxKey.isEmpty()) {
             runOnUiThread(() -> {
