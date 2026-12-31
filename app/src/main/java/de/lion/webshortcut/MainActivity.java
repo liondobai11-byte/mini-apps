@@ -28,6 +28,8 @@ import java.util.Date;
 import android.os.CountDownTimer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import android.widget.TextClock;
+import android.widget.ScrollView;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -68,6 +70,7 @@ public class MainActivity extends Activity {
     private static final int REQ_AUDIO = 100;
     private static final String PREFS = "GlitchPrefs";
     private static final String KEY_API = "gemini_api_key";
+    private static final String KEY_XBOX_API = "xbox_api_key";
     private static final String KEY_VOICE = "gemini_voice";
     private static final String KEY_SYSTEM_PROMPT = "system_prompt";
     private static final String DEFAULT_SYSTEM_PROMPT = "Albert. Antworte extrem kurz (max. 2 Sätze), locker, direkt, ohne Füllwörter.";
@@ -91,6 +94,16 @@ public class MainActivity extends Activity {
     private BorderSnakeView snakeBorder;
     private CountDownTimer activeTimer;
     private TextView timerBadge;
+    private LinearLayout idleDashboard;
+    private TextClock clockView;
+    private TextView xboxFriendsView;
+    private final Runnable xboxRefreshTask = new Runnable() {
+        @Override
+        public void run() {
+            fetchXboxFriends();
+            handler.postDelayed(this, 60_000L);
+        }
+    };
 
     private SpeechRecognizer speechRecognizer;
     private Intent recognizerIntent;
@@ -194,7 +207,38 @@ public class MainActivity extends Activity {
                 FrameLayout.LayoutParams.MATCH_PARENT
         ));
 
+
+        idleDashboard = new LinearLayout(this);
+        idleDashboard.setOrientation(LinearLayout.VERTICAL);
+        idleDashboard.setGravity(Gravity.CENTER);
+        idleDashboard.setPadding(dp(24), dp(16), dp(24), dp(16));
+
+        clockView = new TextClock(this);
+        clockView.setFormat24Hour("HH:mm");
+        clockView.setFormat12Hour("HH:mm");
+        clockView.setTextColor(Color.parseColor("#3B8FF3"));
+        clockView.setTextSize(84);
+        clockView.setTypeface(Typeface.create("cursive", Typeface.BOLD));
+        clockView.setGravity(Gravity.CENTER);
+        idleDashboard.addView(clockView);
+
+        xboxFriendsView = new TextView(this);
+        xboxFriendsView.setTextColor(Color.parseColor("#C9D1D9"));
+        xboxFriendsView.setTextSize(15);
+        xboxFriendsView.setGravity(Gravity.CENTER);
+        xboxFriendsView.setPadding(0, dp(10), 0, 0);
+        xboxFriendsView.setText("");
+        idleDashboard.addView(xboxFriendsView);
+
+        FrameLayout.LayoutParams dashLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER
+        );
+        rootLayout.addView(idleDashboard, dashLp);
+
         setContentView(rootLayout);
+        handler.postDelayed(xboxRefreshTask, 1500);
 
         rootLayout.setOnClickListener(v -> {
             if (isBusy) {
@@ -339,6 +383,7 @@ public class MainActivity extends Activity {
 
 
     private void startPulse() {
+        handler.removeCallbacks(xboxRefreshTask);
         stopPulse();
         cancelLocalTimer();
         int dimGreen = Color.parseColor("#005522");
@@ -363,7 +408,8 @@ public class MainActivity extends Activity {
 
     private void setStatus(int borderColor, String text) {
         runOnUiThread(() -> {
-            if (borderColor == COLOR_LISTENING) { startPulse(); } else { stopPulse();
+            if (borderColor == COLOR_LISTENING) { startPulse(); } else { handler.removeCallbacks(xboxRefreshTask);
+        stopPulse();
         cancelLocalTimer(); animateBorderColor(borderColor); }
             if (borderColor == COLOR_STANDBY) {
                 cancelListenTimeout();
@@ -506,6 +552,34 @@ public class MainActivity extends Activity {
         apiInput.setBackground(inputBg);
         card.addView(apiInput);
 
+        // OpenXBL API-Key Eingabefeld
+        TextView xboxLabel = new TextView(this);
+        xboxLabel.setText("OpenXBL API-Key (für Xbox Freunde)");
+        xboxLabel.setTextColor(Color.parseColor("#9BA3B4"));
+        xboxLabel.setTextSize(12);
+        card.addView(xboxLabel);
+
+        EditText xboxInput = new EditText(this);
+        xboxInput.setText(prefs.getString(KEY_XBOX_API, ""));
+        xboxInput.setHint("xbl.io API-Key einfügen...");
+        xboxInput.setHintTextColor(Color.parseColor("#666D7D"));
+        xboxInput.setTextColor(Color.WHITE);
+        xboxInput.setTextSize(13);
+        xboxInput.setSingleLine(true);
+        GradientDrawable xboxBg = new GradientDrawable();
+        xboxBg.setColor(Color.parseColor("#222938"));
+        xboxBg.setCornerRadius(dp(12));
+        xboxInput.setBackground(xboxBg);
+        xboxInput.setPadding(dp(14), dp(12), dp(14), dp(12));
+        LinearLayout.LayoutParams xLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        xLp.setMargins(0, dp(4), 0, dp(12));
+        xboxInput.setLayoutParams(xLp);
+        card.addView(xboxInput);
+
+
         // Button "Stimmen" (öffnet eigenes Auswahl-Fenster)
         Button voicesBtn = new Button(this);
         voicesBtn.setText("Stimmen: " + selectedVoice[0]);
@@ -562,6 +636,7 @@ public class MainActivity extends Activity {
             String chosenVoice = selectedVoice[0];
             prefs.edit()
                     .putString(KEY_API, apiInput.getText().toString().trim())
+                    .putString(KEY_XBOX_API, xboxInput.getText().toString().trim())
                     .putString(KEY_VOICE, chosenVoice)
                     .apply();
             dialog.dismiss();
@@ -629,6 +704,7 @@ public class MainActivity extends Activity {
             if (newPrompt.isEmpty()) newPrompt = DEFAULT_SYSTEM_PROMPT;
             prefs.edit()
                     .putString(KEY_API, apiInput.getText().toString().trim())
+                    .putString(KEY_XBOX_API, xboxInput.getText().toString().trim())
                     .putString(KEY_VOICE, selectedVoice[0])
                     .putString(KEY_SYSTEM_PROMPT, newPrompt)
                     .apply();
@@ -660,7 +736,8 @@ public class MainActivity extends Activity {
         exitBtn.setLayoutParams(eLp);
         exitBtn.setOnClickListener(v -> {
             dialog.dismiss();
-            stopPulse();
+            handler.removeCallbacks(xboxRefreshTask);
+        stopPulse();
             cancelLocalTimer();
             stopService(new Intent(this, GlitchService.class));
             finishAffinity();
@@ -887,6 +964,96 @@ public class MainActivity extends Activity {
         });
     }
 
+
+    private void fetchXboxFriends() {
+        String xboxKey = prefs.getString(KEY_XBOX_API, "").trim();
+        if (xboxKey.isEmpty()) {
+            runOnUiThread(() -> {
+                if (xboxFriendsView != null) xboxFriendsView.setText("Xbox: OpenXBL-Key in Einstellungen eintragen");
+            });
+            return;
+        }
+        new Thread(() -> {
+            HttpURLConnection conn = null;
+            try {
+                URL url = new URL("https://api.xbl.io/v2/friends");
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("GET");
+                conn.setRequestProperty("X-Authorization", xboxKey);
+                conn.setRequestProperty("Accept", "application/json");
+                conn.setConnectTimeout(8000);
+                conn.setReadTimeout(8000);
+
+                int codeResp = conn.getResponseCode();
+                if (codeResp != 200) {
+                    runOnUiThread(() -> {
+                        if (xboxFriendsView != null) xboxFriendsView.setText("Xbox: Fehler (" + codeResp + ")");
+                    });
+                    return;
+                }
+
+                BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream()));
+                StringBuilder sb = new StringBuilder();
+                String line;
+                while ((line = br.readLine()) != null) sb.append(line);
+                br.close();
+
+                JSONObject root = new JSONObject(sb.toString());
+                JSONArray people = root.optJSONArray("people");
+                if (people == null || people.length() == 0) {
+                    runOnUiThread(() -> {
+                        if (xboxFriendsView != null) xboxFriendsView.setText("Xbox: Keine Freunde gefunden");
+                    });
+                    return;
+                }
+
+                StringBuilder onlineList = new StringBuilder();
+                StringBuilder offlineList = new StringBuilder();
+                int onlineCount = 0;
+                int offlineCount = 0;
+
+                for (int i = 0; i < people.length(); i++) {
+                    JSONObject p = people.getJSONObject(i);
+                    String name = p.optString("gamertag", "?");
+                    String state = p.optString("presenceState", "Offline");
+                    String presenceText = p.optString("presenceText", "");
+
+                    if ("Online".equalsIgnoreCase(state)) {
+                        onlineCount++;
+                        if (onlineCount <= 4) {
+                            onlineList.append("🟢 ").append(name);
+                            if (!presenceText.isEmpty() && !"Online".equalsIgnoreCase(presenceText)) {
+                                onlineList.append(" (").append(presenceText).append(")");
+                            }
+                            onlineList.append("\n");
+                        }
+                    } else {
+                        offlineCount++;
+                        if (offlineCount <= 2) {
+                            offlineList.append("⚪ ").append(name).append("  ");
+                        }
+                    }
+                }
+
+                StringBuilder out = new StringBuilder();
+                out.append("Xbox · ").append(onlineCount).append(" Online / ").append(offlineCount).append(" Offline\n");
+                if (onlineList.length() > 0) out.append(onlineList);
+                if (offlineList.length() > 0) out.append(offlineList.toString().trim());
+
+                String finalText = out.toString().trim();
+                runOnUiThread(() -> {
+                    if (xboxFriendsView != null) xboxFriendsView.setText(finalText);
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    if (xboxFriendsView != null) xboxFriendsView.setText("Xbox: Keine Verbindung");
+                });
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }).start();
+    }
+
     private void askGemini(String prompt) {
         new Thread(() -> {
             try {
@@ -1064,6 +1231,7 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         stopService(new Intent(this, GlitchService.class));
         cancelListenTimeout();
+        handler.removeCallbacks(xboxRefreshTask);
         stopPulse();
         cancelLocalTimer();
         if (colorAnimator != null) colorAnimator.cancel();
