@@ -70,7 +70,7 @@ public class MainActivity extends Activity {
     private static final String KEY_API = "gemini_api_key";
     private static final String KEY_VOICE = "gemini_voice";
     private static final String KEY_SYSTEM_PROMPT = "system_prompt";
-    private static final String DEFAULT_SYSTEM_PROMPT = "Orion. Antworte extrem kurz (max. 2 Sätze), locker, direkt, ohne Füllwörter.";
+    private static final String DEFAULT_SYSTEM_PROMPT = "Albert. Antworte extrem kurz (max. 2 Sätze), locker, direkt, ohne Füllwörter.";
     private static final String[] GEMINI_VOICES = {"Lyra", "Leda", "Aoede", "Kore", "Zephyr", "Puck", "Charon", "Fenrir", "Orus", "Callirrhoe", "Autonoe", "Enceladus", "Iapetus", "Umbriel", "Algieba", "Despina", "Erinome", "Algenib", "Rasalgethi", "Laomedeia", "Achernar", "Alnilam", "Schedar", "Gacrux", "Pulcherrima", "Achird", "Zubenelgenubi", "Vindemiatrix", "Sadachbia", "Sadaltager", "Sulafat", "Android-TTS (Offline)"};
     private AudioTrack currentAudioTrack;
 
@@ -474,7 +474,7 @@ public class MainActivity extends Activity {
         card.setBackground(cardBg);
 
         TextView title = new TextView(this);
-        title.setText("Orion Einstellungen");
+        title.setText("Albert Einstellungen");
         title.setTextColor(Color.WHITE);
         title.setTextSize(19);
         title.setTypeface(null, Typeface.BOLD);
@@ -558,7 +558,7 @@ public class MainActivity extends Activity {
             dialog.dismiss();
             isBusy = true;
             isAwake = false;
-            speak("Test", "Hallo! Ich bin Orion. Ich höre zu und bin bereit.");
+            speak("Test", "Hallo! Ich bin Albert. Ich höre zu und bin bereit.");
         });
         card.addView(testBtn);
 

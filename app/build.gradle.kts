@@ -14,6 +14,6 @@ android {
         targetSdk = 34
         versionCode = 10 + runNumber
         versionName = "3.$runNumber"
-        resValue("string", "app_name", "Orion")
+        resValue("string", "app_name", "Albert")
     }
 }
