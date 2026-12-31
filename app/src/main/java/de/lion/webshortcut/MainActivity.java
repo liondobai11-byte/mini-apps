@@ -129,7 +129,7 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     animateBorderColor(COLOR_LISTENING);
                     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                    setScreenBrightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE);
+                    // setScreenBrightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE);
                     statusText.setText(text);
                 });
             } else if (GlitchService.ACTION_FINAL_TEXT.equals(action)) {
@@ -224,19 +224,20 @@ public class MainActivity extends Activity {
         clockView.setTextColor(Color.parseColor("#80C4FF"));
         clockView.setShadowLayer(32f, 0f, 0f, Color.parseColor("#3B8FF3"));
         clockView.setShadowLayer(22f, 0f, 0f, Color.parseColor("#3B8FF3"));
-        clockView.setTextSize(84);
+        clockView.setTextSize(110);
         clockView.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         clockView.setGravity(Gravity.CENTER);
         idleDashboard.addView(clockView);
 
         xboxFriendsView = new TextView(this);
-        xboxFriendsView.setTextColor(Color.parseColor("#FFFFFF"));
+        xboxFriendsView.setTextColor(Color.parseColor("#80C4FF"));
         xboxFriendsView.setShadowLayer(12f, 0f, 0f, Color.parseColor("#88FFFFFF"));
         xboxFriendsView.setShadowLayer(10f, 0f, 0f, Color.parseColor("#66FFFFFF"));
         xboxFriendsView.setTextSize(15);
         xboxFriendsView.setGravity(Gravity.CENTER);
         xboxFriendsView.setPadding(0, dp(10), 0, 0);
-        xboxFriendsView.setText("Xbox: Lädt Freunde...");
+        xboxFriendsView.setText("");
+        xboxFriendsView.setVisibility(View.GONE);
         idleDashboard.addView(xboxFriendsView);
 
         FrameLayout.LayoutParams dashLp = new FrameLayout.LayoutParams(
@@ -246,6 +247,9 @@ public class MainActivity extends Activity {
         );
         rootLayout.addView(idleDashboard, dashLp);
 
+        android.view.WindowManager.LayoutParams lpBright = getWindow().getAttributes();
+        lpBright.screenBrightness = android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
+        getWindow().setAttributes(lpBright);
         setContentView(rootLayout);
         
         rootLayout.setOnClickListener(v -> {
@@ -299,7 +303,7 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     animateBorderColor(COLOR_LISTENING);
                     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                    setScreenBrightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE);
+                    // setScreenBrightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE);
                     statusText.setText(liveText);
                 });
             }
@@ -365,7 +369,7 @@ public class MainActivity extends Activity {
         if (hasFocus) hideSystemUI();
     }
 
-    private void setScreenBrightness(float brightness) {
+    private void // setScreenBrightness(float brightness) {
         WindowManager.LayoutParams lp = getWindow().getAttributes();
         lp.screenBrightness = brightness;
         getWindow().setAttributes(lp);
@@ -428,12 +432,12 @@ public class MainActivity extends Activity {
                 cancelListenTimeout();
                 statusText.setText("");
                 getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                setScreenBrightness(0.01f);
+                // setScreenBrightness(0.01f);
                 startBackgroundService();
             } else {
                 stopService(new Intent(this, GlitchService.class));
                 getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                setScreenBrightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE);
+                // setScreenBrightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE);
                 statusText.setText(text);
                 statusText.setTextColor(Color.WHITE);
             }
@@ -506,7 +510,7 @@ public class MainActivity extends Activity {
     private void startAppFlow() {
         String key = getApiKey();
         if (key == null || key.isEmpty()) {
-            setScreenBrightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE);
+            // setScreenBrightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE);
             showModernSettingsDialog();
         } else {
             initSpeechRecognizer();
@@ -521,7 +525,7 @@ public class MainActivity extends Activity {
     private void showModernSettingsDialog() {
         cancelListenTimeout();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        setScreenBrightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE);
+        // setScreenBrightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE);
 
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         final String[] selectedVoice = { prefs.getString(KEY_VOICE, "Lyra") };
@@ -1032,15 +1036,17 @@ public class MainActivity extends Activity {
                 JSONArray people = root.optJSONArray("people");
                 if (people == null || people.length() == 0) {
                     runOnUiThread(() -> {
-                        if (xboxFriendsView != null) xboxFriendsView.setText("Xbox: Keine Freunde gefunden");
+                        if (xboxFriendsView != null) {
+                            xboxFriendsView.setText("");
+                            xboxFriendsView.setVisibility(View.GONE);
+                        }
+                        if (clockView != null) clockView.setTextSize(110);
                     });
                     return;
                 }
 
                 StringBuilder onlineList = new StringBuilder();
-                StringBuilder offlineList = new StringBuilder();
                 int onlineCount = 0;
-                int offlineCount = 0;
 
                 for (int i = 0; i < people.length(); i++) {
                     JSONObject p = people.getJSONObject(i);
@@ -1053,30 +1059,35 @@ public class MainActivity extends Activity {
                         if (onlineCount <= 4) {
                             onlineList.append("🟢 ").append(name);
                             if (!presenceText.isEmpty() && !"Online".equalsIgnoreCase(presenceText)) {
-                                onlineList.append(" (").append(presenceText).append(")");
+                                onlineList.append(" — ").append(presenceText);
                             }
-                            onlineList.append("\n");
-                        }
-                    } else {
-                        offlineCount++;
-                        if (offlineCount <= 2) {
-                            offlineList.append("⚪ ").append(name).append("  ");
+                            onlineList.append("
+");
                         }
                     }
                 }
 
-                StringBuilder out = new StringBuilder();
-                out.append("Xbox · ").append(onlineCount).append(" Online / ").append(offlineCount).append(" Offline\n");
-                if (onlineList.length() > 0) out.append(onlineList);
-                if (offlineList.length() > 0) out.append(offlineList.toString().trim());
-
-                String finalText = out.toString().trim();
+                final int finalOnline = onlineCount;
+                final String finalText = onlineList.toString().trim();
                 runOnUiThread(() -> {
-                    if (xboxFriendsView != null) xboxFriendsView.setText(finalText);
+                    if (finalOnline > 0) {
+                        if (xboxFriendsView != null) {
+                            xboxFriendsView.setText(finalText);
+                            xboxFriendsView.setVisibility(View.VISIBLE);
+                        }
+                        if (clockView != null) clockView.setTextSize(80);
+                    } else {
+                        if (xboxFriendsView != null) {
+                            xboxFriendsView.setText("");
+                            xboxFriendsView.setVisibility(View.GONE);
+                        }
+                        if (clockView != null) clockView.setTextSize(110);
+                    }
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> {
-                    if (xboxFriendsView != null) xboxFriendsView.setText("Xbox: Keine Verbindung");
+                    if (xboxFriendsView != null) { xboxFriendsView.setText(""); xboxFriendsView.setVisibility(View.GONE); }
+                    if (clockView != null) clockView.setTextSize(110);
                 });
             } finally {
                 if (conn != null) conn.disconnect();
