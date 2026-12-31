@@ -188,9 +188,8 @@ public class MainActivity extends Activity {
         setContentView(rootLayout);
 
         rootLayout.setOnClickListener(v -> {
-            stopService(new Intent(this, GlitchService.class));
             if (isBusy) {
-                // Sofort unterbrechen und wieder zuhören
+                // Sofort unterbrechen und zurück in den Standby (kein Zuhören per Tipp)
                 handler.removeCallbacksAndMessages(null);
                 if (currentAudioTrack != null) {
                     try { currentAudioTrack.stop(); currentAudioTrack.release(); } catch (Exception ignored) {}
@@ -198,9 +197,8 @@ public class MainActivity extends Activity {
                 }
                 if (tts != null) tts.stop();
                 isBusy = false;
-                startListeningWindow();
-            } else {
-                startListeningWindow();
+                isAwake = false;
+                setStatus(COLOR_STANDBY, "");
             }
         });
 
