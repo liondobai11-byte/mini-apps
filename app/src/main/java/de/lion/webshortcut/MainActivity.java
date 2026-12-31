@@ -57,6 +57,8 @@ public class MainActivity extends Activity {
     private static final int COLOR_THINKING = Color.parseColor("#0088FF");
     private static final int COLOR_SPEAKING = Color.parseColor("#FF2222");
 
+    private static final long LISTEN_TIMEOUT_MS = 5000; // 5 Sekunden warten
+
     private FrameLayout rootLayout;
     private TextView statusText;
     private GradientDrawable borderDrawable;
@@ -70,6 +72,13 @@ public class MainActivity extends Activity {
 
     private boolean isAwake = false;
     private boolean isBusy = false;
+
+    private final Runnable listenTimeoutRunnable = () -> {
+        if (isAwake && !isBusy) {
+            isAwake = false;
+            setStatus(COLOR_STANDBY, "");
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -110,9 +119,7 @@ public class MainActivity extends Activity {
         rootLayout.setOnClickListener(v -> {
             if (!isBusy) {
                 stopService(new Intent(this, GlitchService.class));
-                isAwake = true;
-                setStatus(COLOR_LISTENING, "");
-                restartListening();
+                startListeningWindow();
             }
         });
 
@@ -144,6 +151,22 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void startListeningWindow() {
+        isAwake = true;
+        setStatus(COLOR_LISTENING, "");
+        resetListenTimeout();
+        restartListening();
+    }
+
+    private void resetListenTimeout() {
+        handler.removeCallbacks(listenTimeoutRunnable);
+        handler.postDelayed(listenTimeoutRunnable, LISTEN_TIMEOUT_MS);
+    }
+
+    private void cancelListenTimeout() {
+        handler.removeCallbacks(listenTimeoutRunnable);
+    }
+
     private void hideSystemUI() {
         getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
@@ -171,7 +194,6 @@ public class MainActivity extends Activity {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
-    // Flüssige Farbanimation zwischen den Statusfarben
     private void animateBorderColor(int targetColor) {
         if (colorAnimator != null && colorAnimator.isRunning()) {
             colorAnimator.cancel();
@@ -190,8 +212,8 @@ public class MainActivity extends Activity {
         runOnUiThread(() -> {
             animateBorderColor(borderColor);
             if (borderColor == COLOR_STANDBY) {
+                cancelListenTimeout();
                 statusText.setText("");
-                // Display wirklich schlafen lassen (FLAG_KEEP_SCREEN_ON entfernen)
                 getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 setScreenBrightness(0.01f);
                 startBackgroundService();
@@ -302,6 +324,7 @@ public class MainActivity extends Activity {
     }
 
     private void showModernSettingsDialog() {
+        cancelListenTimeout();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         setScreenBrightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE);
 
@@ -413,6 +436,8 @@ public class MainActivity extends Activity {
         recognizerIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
         recognizerIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "de-DE");
         recognizerIntent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+        recognizerIntent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L);
+        recognizerIntent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L);
 
         speechRecognizer.setRecognitionListener(new RecognitionListener() {
             @Override public void onReadyForSpeech(Bundle params) {}
@@ -424,8 +449,8 @@ public class MainActivity extends Activity {
             @Override
             public void onError(int error) {
                 if (!isBusy && isAwake) {
-                    setStatus(COLOR_STANDBY, "");
-                    isAwake = false;
+                    // Während des 5-Sekunden-Fensters weiter zuhören
+                    handler.postDelayed(MainActivity.this::restartListening, 300);
                 }
             }
 
@@ -435,9 +460,8 @@ public class MainActivity extends Activity {
                 ArrayList<String> matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                 if (matches != null && !matches.isEmpty()) {
                     handleSpokenText(matches.get(0));
-                } else {
-                    isAwake = false;
-                    setStatus(COLOR_STANDBY, "");
+                } else if (isAwake) {
+                    handler.postDelayed(MainActivity.this::restartListening, 300);
                 }
             }
 
@@ -448,7 +472,7 @@ public class MainActivity extends Activity {
 
     private void restartListening() {
         runOnUiThread(() -> {
-            if (isBusy || speechRecognizer == null) return;
+            if (isBusy || !isAwake || speechRecognizer == null) return;
             try {
                 speechRecognizer.cancel();
                 speechRecognizer.startListening(recognizerIntent);
@@ -461,13 +485,25 @@ public class MainActivity extends Activity {
     private void handleSpokenText(String spoken) {
         String lower = spoken.toLowerCase(Locale.GERMAN);
         if (isAwake || lower.contains("glitch")) {
-            isBusy = true;
-            isAwake = false;
-            String prompt = spoken.replaceAll("(?i)glitch", "").trim();
+            // Wake-Word und Füllwörter wie "hey" / "hallo" entfernen, um zu prüfen, ob noch eine Frage kam
+            String prompt = spoken
+                    .replaceAll("(?i)\\b(hey|hallo|hi|ok|okay)\\b", "")
+                    .replaceAll("(?i)\\bglitch\\b", "")
+                    .trim();
+
             if (prompt.isEmpty()) {
-                speak("Ja, ich höre?");
+                // Nur der Name wurde genannt -> still bleiben & 5 Sekunden weiter zuhören
+                isAwake = true;
+                setStatus(COLOR_LISTENING, "");
+                resetListenTimeout();
+                restartListening();
                 return;
             }
+
+            // Es wurde noch etwas gesagt -> Timer stoppen & antworten!
+            cancelListenTimeout();
+            isBusy = true;
+            isAwake = false;
             setStatus(COLOR_THINKING, "");
             askGemini(prompt);
         } else {
@@ -540,6 +576,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        cancelListenTimeout();
         if (colorAnimator != null) colorAnimator.cancel();
         if (speechRecognizer != null) speechRecognizer.destroy();
         if (tts != null) {
