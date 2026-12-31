@@ -482,6 +482,15 @@ public class MainActivity extends Activity {
         });
         buttons.addView(saveBtn);
 
+
+        TextView micNote = new TextView(this);
+        micNote.setText("Hinweis: Wenn die App geschlossen wird, geht das Mikrofon sofort aus.");
+        micNote.setTextColor(Color.parseColor("#888888"));
+        micNote.setTextSize(12);
+        micNote.setGravity(Gravity.CENTER);
+        micNote.setPadding(0, dp(14), 0, 0);
+        card.addView(micNote);
+
         card.addView(buttons);
         dialog.setContentView(card, new FrameLayout.LayoutParams(dp(360), FrameLayout.LayoutParams.WRAP_CONTENT));
         dialog.show();
@@ -729,6 +738,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        stopService(new Intent(this, GlitchService.class));
         cancelListenTimeout();
         if (colorAnimator != null) colorAnimator.cancel();
         if (speechRecognizer != null) speechRecognizer.destroy();
