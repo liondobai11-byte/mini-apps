@@ -22,6 +22,9 @@ import android.media.AudioTrack;
 import android.util.Base64;
 import android.widget.ArrayAdapter;
 import android.widget.Spinner;
+import android.os.BatteryManager;
+import java.text.SimpleDateFormat;
+import java.util.Date;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -81,6 +84,7 @@ public class MainActivity extends Activity {
     private GradientDrawable borderDrawable;
     private int currentBorderColor = COLOR_STANDBY;
     private ValueAnimator colorAnimator;
+    private ValueAnimator pulseAnimator;
 
     private SpeechRecognizer speechRecognizer;
     private Intent recognizerIntent;
@@ -164,8 +168,18 @@ public class MainActivity extends Activity {
         setContentView(rootLayout);
 
         rootLayout.setOnClickListener(v -> {
-            if (!isBusy) {
-                stopService(new Intent(this, GlitchService.class));
+            stopService(new Intent(this, GlitchService.class));
+            if (isBusy) {
+                // Sofort unterbrechen und wieder zuhören
+                handler.removeCallbacksAndMessages(null);
+                if (currentAudioTrack != null) {
+                    try { currentAudioTrack.stop(); currentAudioTrack.release(); } catch (Exception ignored) {}
+                    currentAudioTrack = null;
+                }
+                if (tts != null) tts.stop();
+                isBusy = false;
+                startListeningWindow();
+            } else {
                 startListeningWindow();
             }
         });
@@ -296,9 +310,32 @@ public class MainActivity extends Activity {
         colorAnimator.start();
     }
 
+
+    private void startPulse() {
+        stopPulse();
+        int dimGreen = Color.parseColor("#005522");
+        pulseAnimator = ValueAnimator.ofObject(new ArgbEvaluator(), COLOR_LISTENING, dimGreen);
+        pulseAnimator.setDuration(1100);
+        pulseAnimator.setRepeatMode(ValueAnimator.REVERSE);
+        pulseAnimator.setRepeatCount(ValueAnimator.INFINITE);
+        pulseAnimator.addUpdateListener(anim -> {
+            int c = (int) anim.getAnimatedValue();
+            borderDrawable.setStroke(dp(14), c);
+            currentBorderColor = c;
+        });
+        pulseAnimator.start();
+    }
+
+    private void stopPulse() {
+        if (pulseAnimator != null) {
+            pulseAnimator.cancel();
+            pulseAnimator = null;
+        }
+    }
+
     private void setStatus(int borderColor, String text) {
         runOnUiThread(() -> {
-            animateBorderColor(borderColor);
+            if (borderColor == COLOR_LISTENING) { startPulse(); } else { stopPulse(); animateBorderColor(borderColor); }
             if (borderColor == COLOR_STANDBY) {
                 cancelListenTimeout();
                 statusText.setText("");
@@ -622,6 +659,7 @@ public class MainActivity extends Activity {
             cancelListenTimeout();
             isBusy = true;
             isAwake = false;
+            if (handleLocalCommand(prompt)) return;
             setStatus(COLOR_THINKING, prompt);
             askGemini(prompt);
         } else {
@@ -641,6 +679,58 @@ public class MainActivity extends Activity {
                 chatHistory.remove(0);
             }
         } catch (Exception ignored) {}
+    }
+
+
+    private boolean handleLocalCommand(String prompt) {
+        String lower = prompt.toLowerCase(Locale.GERMAN);
+
+        // Stopp / Ruhe
+        if (lower.equals("stopp") || lower.equals("stop") || lower.equals("ruhe") || lower.equals("halt") || lower.equals("still") || lower.equals("abbrechen")) {
+            isBusy = false;
+            isAwake = false;
+            setStatus(COLOR_STANDBY, "");
+            return true;
+        }
+
+        // Uhrzeit
+        if (lower.contains("wie spät") || lower.contains("uhrzeit")) {
+            String time = new SimpleDateFormat("HH:mm", Locale.GERMAN).format(new Date());
+            speakLocal(prompt, "Es ist " + time + " Uhr.");
+            return true;
+        }
+
+        // Datum / Tag
+        if (lower.contains("welcher tag") || lower.contains("welches datum") || lower.contains("heute für ein tag") || lower.contains("datum")) {
+            String date = new SimpleDateFormat("EEEE, d. MMMM", Locale.GERMAN).format(new Date());
+            speakLocal(prompt, "Heute ist " + date + ".");
+            return true;
+        }
+
+        // Akkustand
+        if (lower.contains("akku") || lower.contains("batterie")) {
+            IntentFilter ifilter = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
+            Intent batteryStatus = registerReceiver(null, ifilter);
+            int level = batteryStatus != null ? batteryStatus.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) : -1;
+            int scale = batteryStatus != null ? batteryStatus.getIntExtra(BatteryManager.EXTRA_SCALE, -1) : -1;
+            int pct = (level >= 0 && scale > 0) ? (int) ((level * 100f) / scale) : -1;
+            String msg = pct >= 0 ? "Dein Akku ist bei " + pct + " Prozent." : "Ich konnte den Akkustand nicht lesen.";
+            speakLocal(prompt, msg);
+            return true;
+        }
+
+        return false;
+    }
+
+    private void speakLocal(String userPrompt, String reply) {
+        runOnUiThread(() -> {
+            setStatus(COLOR_SPEAKING, userPrompt + "\n\n" + reply);
+            if (tts != null) {
+                tts.speak(reply, TextToSpeech.QUEUE_FLUSH, new Bundle(), "glitch_utt");
+            } else {
+                handler.postDelayed(this::finishSpeaking, 2500);
+            }
+        });
     }
 
     private void askGemini(String prompt) {
@@ -820,6 +910,7 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         stopService(new Intent(this, GlitchService.class));
         cancelListenTimeout();
+        stopPulse();
         if (colorAnimator != null) colorAnimator.cancel();
         if (speechRecognizer != null) speechRecognizer.destroy();
         if (tts != null) { tts.stop(); tts.shutdown(); }
