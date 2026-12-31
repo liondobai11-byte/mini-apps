@@ -25,6 +25,9 @@ import android.widget.Spinner;
 import android.os.BatteryManager;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import android.os.CountDownTimer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -85,6 +88,8 @@ public class MainActivity extends Activity {
     private int currentBorderColor = COLOR_STANDBY;
     private ValueAnimator colorAnimator;
     private ValueAnimator pulseAnimator;
+    private CountDownTimer activeTimer;
+    private TextView timerBadge;
 
     private SpeechRecognizer speechRecognizer;
     private Intent recognizerIntent;
@@ -164,6 +169,21 @@ public class MainActivity extends Activity {
         );
         rootLayout.addView(statusText, lp);
 
+
+
+        timerBadge = new TextView(this);
+        timerBadge.setText("");
+        timerBadge.setTextColor(Color.parseColor("#CC00FF66"));
+        timerBadge.setTextSize(18);
+        timerBadge.setTypeface(null, Typeface.BOLD);
+        timerBadge.setPadding(dp(26), dp(18), dp(18), dp(18));
+        timerBadge.setVisibility(View.GONE);
+        FrameLayout.LayoutParams timerLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.START
+        );
+        rootLayout.addView(timerBadge, timerLp);
 
         setContentView(rootLayout);
 
@@ -313,6 +333,7 @@ public class MainActivity extends Activity {
 
     private void startPulse() {
         stopPulse();
+        cancelLocalTimer();
         int dimGreen = Color.parseColor("#005522");
         pulseAnimator = ValueAnimator.ofObject(new ArgbEvaluator(), COLOR_LISTENING, dimGreen);
         pulseAnimator.setDuration(1100);
@@ -335,7 +356,8 @@ public class MainActivity extends Activity {
 
     private void setStatus(int borderColor, String text) {
         runOnUiThread(() -> {
-            if (borderColor == COLOR_LISTENING) { startPulse(); } else { stopPulse(); animateBorderColor(borderColor); }
+            if (borderColor == COLOR_LISTENING) { startPulse(); } else { stopPulse();
+        cancelLocalTimer(); animateBorderColor(borderColor); }
             if (borderColor == COLOR_STANDBY) {
                 cancelListenTimeout();
                 statusText.setText("");
@@ -712,6 +734,44 @@ public class MainActivity extends Activity {
     }
 
 
+
+    private void startLocalTimer(long durationMs, String label) {
+        if (activeTimer != null) activeTimer.cancel();
+        runOnUiThread(() -> timerBadge.setVisibility(View.VISIBLE));
+
+        activeTimer = new CountDownTimer(durationMs, 1000) {
+            @Override
+            public void onTick(long millisUntilFinished) {
+                long totalSec = millisUntilFinished / 1000;
+                long min = totalSec / 60;
+                long sec = totalSec % 60;
+                runOnUiThread(() -> timerBadge.setText(String.format(Locale.GERMAN, "⏱ %02d:%02d", min, sec)));
+            }
+
+            @Override
+            public void onFinish() {
+                runOnUiThread(() -> {
+                    timerBadge.setText("");
+                    timerBadge.setVisibility(View.GONE);
+                    isBusy = true;
+                    isAwake = false;
+                    speakLocal("Timer", "Dein " + label + "-Timer ist abgelaufen!");
+                });
+            }
+        }.start();
+    }
+
+    private void cancelLocalTimer() {
+        if (activeTimer != null) {
+            activeTimer.cancel();
+            activeTimer = null;
+        }
+        runOnUiThread(() -> {
+            timerBadge.setText("");
+            timerBadge.setVisibility(View.GONE);
+        });
+    }
+
     private boolean handleLocalCommand(String prompt) {
         String lower = prompt.toLowerCase(Locale.GERMAN);
 
@@ -721,6 +781,35 @@ public class MainActivity extends Activity {
             isAwake = false;
             setStatus(COLOR_STANDBY, "");
             return true;
+        }
+
+
+        // Timer stoppen / abbrechen
+        if (lower.contains("timer") && (lower.contains("stopp") || lower.contains("stop") || lower.contains("abbrechen") || lower.contains("aus") || lower.contains("löschen"))) {
+            cancelLocalTimer();
+            speakLocal(prompt, "Timer wurde gestoppt.");
+            return true;
+        }
+
+        // Timer stellen (z.B. "Timer 5 Minuten" oder "Timer 30 Sekunden")
+        if (lower.contains("timer")) {
+            Matcher m = Pattern.compile("(\d+)\s*(sekund|minut|stund)").matcher(lower);
+            if (m.find()) {
+                int amount = Integer.parseInt(m.group(1));
+                String unit = m.group(2);
+                long ms = amount * 60_000L;
+                String label = amount + "-Minuten";
+                if (unit.startsWith("sekund")) {
+                    ms = amount * 1000L;
+                    label = amount + "-Sekunden";
+                } else if (unit.startsWith("stund")) {
+                    ms = amount * 3_600_000L;
+                    label = amount + "-Stunden";
+                }
+                startLocalTimer(ms, label);
+                speakLocal(prompt, "Timer auf " + label.replace("-", " ") + " gestellt.");
+                return true;
+            }
         }
 
         // Uhrzeit
@@ -941,6 +1030,7 @@ public class MainActivity extends Activity {
         stopService(new Intent(this, GlitchService.class));
         cancelListenTimeout();
         stopPulse();
+        cancelLocalTimer();
         if (colorAnimator != null) colorAnimator.cancel();
         if (speechRecognizer != null) speechRecognizer.destroy();
         if (tts != null) { tts.stop(); tts.shutdown(); }
