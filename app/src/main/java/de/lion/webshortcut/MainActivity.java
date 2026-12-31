@@ -4,6 +4,7 @@ import android.Manifest;
 import android.animation.ArgbEvaluator;
 import android.animation.ValueAnimator;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.Dialog;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -62,6 +63,8 @@ public class MainActivity extends Activity {
     private static final String PREFS = "GlitchPrefs";
     private static final String KEY_API = "gemini_api_key";
     private static final String KEY_VOICE = "gemini_voice";
+    private static final String KEY_SYSTEM_PROMPT = "system_prompt";
+    private static final String DEFAULT_SYSTEM_PROMPT = "Glitch. Antworte extrem kurz (max. 2 Sätze), locker, direkt, ohne Füllwörter.";
     private static final String[] GEMINI_VOICES = {"Lyra", "Leda", "Aoede", "Kore", "Zephyr", "Puck", "Charon", "Fenrir", "Orus", "Callirrhoe", "Autonoe", "Enceladus", "Iapetus", "Umbriel", "Algieba", "Despina", "Erinome", "Algenib", "Rasalgethi", "Laomedeia", "Achernar", "Alnilam", "Schedar", "Gacrux", "Pulcherrima", "Achird", "Zubenelgenubi", "Vindemiatrix", "Sadachbia", "Sadaltager", "Sulafat", "Android-TTS (Offline)"};
     private AudioTrack currentAudioTrack;
 
@@ -395,6 +398,9 @@ public class MainActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         setScreenBrightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE);
 
+        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        final String[] selectedVoice = { prefs.getString(KEY_VOICE, "Lyra") };
+
         Dialog dialog = new Dialog(this);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         if (dialog.getWindow() != null) {
@@ -403,63 +409,106 @@ public class MainActivity extends Activity {
 
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(28), dp(24), dp(28), dp(24));
+        card.setPadding(dp(24), dp(20), dp(24), dp(20));
         GradientDrawable cardBg = new GradientDrawable();
         cardBg.setColor(Color.parseColor("#141414"));
-        cardBg.setCornerRadius(dp(28));
+        cardBg.setCornerRadius(dp(24));
         cardBg.setStroke(dp(2), Color.parseColor("#2A2A2A"));
         card.setBackground(cardBg);
 
         TextView title = new TextView(this);
         title.setText("Glitch Einstellungen");
         title.setTextColor(Color.WHITE);
-        title.setTextSize(20);
+        title.setTextSize(19);
         title.setTypeface(null, Typeface.BOLD);
         title.setGravity(Gravity.CENTER);
+        title.setPadding(0, 0, 0, dp(12));
         card.addView(title);
 
-        final EditText input = new EditText(this);
-        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        input.setText(getApiKey());
-        input.setHint("Gemini API-Key...");
-        input.setHintTextColor(Color.parseColor("#555555"));
-        input.setTextColor(Color.WHITE);
-        input.setPadding(dp(16), dp(14), dp(16), dp(14));
+        // API-Key
+        final EditText apiInput = new EditText(this);
+        apiInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        apiInput.setText(getApiKey());
+        apiInput.setHint("Gemini API-Key...");
+        apiInput.setHintTextColor(Color.parseColor("#666666"));
+        apiInput.setTextColor(Color.WHITE);
+        apiInput.setTextSize(14);
+        apiInput.setPadding(dp(14), dp(10), dp(14), dp(10));
         GradientDrawable inputBg = new GradientDrawable();
         inputBg.setColor(Color.parseColor("#222222"));
-        inputBg.setCornerRadius(dp(16));
-        input.setBackground(inputBg);
-        card.addView(input);
+        inputBg.setCornerRadius(dp(14));
+        apiInput.setBackground(inputBg);
+        card.addView(apiInput);
 
-
-        TextView voiceLabel = new TextView(this);
-        voiceLabel.setText("Stimme");
-        voiceLabel.setTextColor(Color.parseColor("#888888"));
-        voiceLabel.setTextSize(13);
-        voiceLabel.setPadding(0, dp(14), 0, dp(6));
-        card.addView(voiceLabel);
-
-        final Spinner voiceSpinner = new Spinner(this);
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, GEMINI_VOICES);
-        voiceSpinner.setAdapter(adapter);
-        String savedVoice = getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_VOICE, "Puck");
-        for (int i = 0; i < GEMINI_VOICES.length; i++) {
-            if (GEMINI_VOICES[i].equals(savedVoice)) {
-                voiceSpinner.setSelection(i);
-                break;
+        // Button "Stimmen" (öffnet eigenes Auswahl-Fenster)
+        Button voicesBtn = new Button(this);
+        voicesBtn.setText("Stimmen: " + selectedVoice[0]);
+        voicesBtn.setTextColor(Color.WHITE);
+        voicesBtn.setAllCaps(false);
+        voicesBtn.setTextSize(14);
+        GradientDrawable voiceBtnBg = new GradientDrawable();
+        voiceBtnBg.setColor(Color.parseColor("#262626"));
+        voiceBtnBg.setCornerRadius(dp(14));
+        voicesBtn.setBackground(voiceBtnBg);
+        LinearLayout.LayoutParams vLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        vLp.setMargins(0, dp(12), 0, dp(12));
+        voicesBtn.setLayoutParams(vLp);
+        voicesBtn.setOnClickListener(v -> {
+            int checkedIdx = 0;
+            for (int i = 0; i < GEMINI_VOICES.length; i++) {
+                if (GEMINI_VOICES[i].equals(selectedVoice[0])) {
+                    checkedIdx = i;
+                    break;
+                }
             }
-        }
-        GradientDrawable spinBg = new GradientDrawable();
-        spinBg.setColor(Color.parseColor("#222222"));
-        spinBg.setCornerRadius(dp(16));
-        voiceSpinner.setBackground(spinBg);
-        voiceSpinner.setPadding(dp(8), dp(6), dp(8), dp(6));
-        card.addView(voiceSpinner);
+            new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setTitle("Stimme wählen")
+                    .setSingleChoiceItems(GEMINI_VOICES, checkedIdx, (d, which) -> {
+                        selectedVoice[0] = GEMINI_VOICES[which];
+                        voicesBtn.setText("Stimmen: " + selectedVoice[0]);
+                        d.dismiss();
+                    })
+                    .setNegativeButton("Abbrechen", null)
+                    .show();
+        });
+        card.addView(voicesBtn);
 
+        // System-Prompt (token-sparend)
+        TextView promptLabel = new TextView(this);
+        promptLabel.setText("System-Prompt (token-sparend)");
+        promptLabel.setTextColor(Color.parseColor("#888888"));
+        promptLabel.setTextSize(12);
+        promptLabel.setPadding(dp(2), 0, 0, dp(4));
+        card.addView(promptLabel);
+
+        final EditText promptInput = new EditText(this);
+        promptInput.setText(prefs.getString(KEY_SYSTEM_PROMPT, DEFAULT_SYSTEM_PROMPT));
+        promptInput.setTextColor(Color.WHITE);
+        promptInput.setTextSize(13);
+        promptInput.setMaxLines(3);
+        promptInput.setPadding(dp(14), dp(10), dp(14), dp(10));
+        GradientDrawable promptBg = new GradientDrawable();
+        promptBg.setColor(Color.parseColor("#222222"));
+        promptBg.setCornerRadius(dp(14));
+        promptInput.setBackground(promptBg);
+        card.addView(promptInput);
+
+        // Hinweis zum Mikrofon
+        TextView micNote = new TextView(this);
+        micNote.setText("Hinweis: Wenn die App geschlossen wird, geht das Mikrofon sofort aus.");
+        micNote.setTextColor(Color.parseColor("#666666"));
+        micNote.setTextSize(11);
+        micNote.setGravity(Gravity.CENTER);
+        micNote.setPadding(0, dp(10), 0, dp(12));
+        card.addView(micNote);
+
+        // Untere Button-Reihe
         LinearLayout buttons = new LinearLayout(this);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
         buttons.setGravity(Gravity.END);
-        buttons.setPadding(0, dp(20), 0, 0);
 
         Button clearBtn = new Button(this);
         clearBtn.setText("Gedächtnis leeren");
@@ -476,25 +525,22 @@ public class MainActivity extends Activity {
         saveBtn.setAllCaps(false);
         GradientDrawable saveBg = new GradientDrawable();
         saveBg.setColor(COLOR_LISTENING);
-        saveBg.setCornerRadius(dp(20));
+        saveBg.setCornerRadius(dp(18));
         saveBtn.setBackground(saveBg);
-        saveBtn.setPadding(dp(22), dp(10), dp(22), dp(10));
+        saveBtn.setPadding(dp(20), dp(8), dp(20), dp(8));
         saveBtn.setOnClickListener(v -> {
-            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_API, input.getText().toString().trim()).putString(KEY_VOICE, GEMINI_VOICES[voiceSpinner.getSelectedItemPosition()]).apply();
+            String newPrompt = promptInput.getText().toString().trim();
+            if (newPrompt.isEmpty()) newPrompt = DEFAULT_SYSTEM_PROMPT;
+            prefs.edit()
+                    .putString(KEY_API, apiInput.getText().toString().trim())
+                    .putString(KEY_VOICE, selectedVoice[0])
+                    .putString(KEY_SYSTEM_PROMPT, newPrompt)
+                    .apply();
             dialog.dismiss();
             initSpeechRecognizer();
             setStatus(COLOR_STANDBY, "");
         });
         buttons.addView(saveBtn);
-
-
-        TextView micNote = new TextView(this);
-        micNote.setText("Hinweis: Wenn die App geschlossen wird, geht das Mikrofon sofort aus.");
-        micNote.setTextColor(Color.parseColor("#888888"));
-        micNote.setTextSize(12);
-        micNote.setGravity(Gravity.CENTER);
-        micNote.setPadding(0, dp(14), 0, 0);
-        card.addView(micNote);
 
         card.addView(buttons);
         dialog.setContentView(card, new FrameLayout.LayoutParams(dp(360), FrameLayout.LayoutParams.WRAP_CONTENT));
@@ -603,7 +649,7 @@ public class MainActivity extends Activity {
                 addMemory("user", prompt);
 
                 JSONObject sysPart = new JSONObject().put("text",
-                        "Du bist Glitch, ein kurzer, freundlicher deutscher Sprachassistent. Antworte in maximal 2 Sätzen.");
+                        getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_SYSTEM_PROMPT, DEFAULT_SYSTEM_PROMPT));
                 JSONObject sysInst = new JSONObject().put("parts", new JSONArray().put(sysPart));
 
                 JSONObject body = new JSONObject()
