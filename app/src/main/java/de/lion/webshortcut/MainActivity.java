@@ -33,6 +33,7 @@ import android.speech.tts.UtteranceProgressListener;
 import android.speech.tts.Voice;
 import android.text.InputType;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
@@ -108,6 +109,8 @@ public class MainActivity extends Activity {
     };
 
     private boolean isBusy = false;
+    private boolean volUpPressed = false;
+    private boolean volDownPressed = false;
 
     // Gedächtnis (speichert die letzten Fragen & Antworten als JSON)
     private JSONArray chatHistory = new JSONArray();
@@ -154,18 +157,6 @@ public class MainActivity extends Activity {
         );
         rootLayout.addView(statusText, lp);
 
-        TextView settingsBtn = new TextView(this);
-        settingsBtn.setText("⚙");
-        settingsBtn.setTextColor(Color.parseColor("#66FFFFFF"));
-        settingsBtn.setTextSize(26);
-        settingsBtn.setPadding(dp(18), dp(14), dp(22), dp(14));
-        settingsBtn.setOnClickListener(v -> showModernSettingsDialog());
-        FrameLayout.LayoutParams gearLp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP | Gravity.END
-        );
-        rootLayout.addView(settingsBtn, gearLp);
 
         setContentView(rootLayout);
 
@@ -748,6 +739,35 @@ public class MainActivity extends Activity {
                 playGeminiTTS(reply, selectedVoice);
             }
         });
+    }
+
+
+    @Override
+    public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP) {
+            volUpPressed = true;
+            if (volDownPressed) {
+                showModernSettingsDialog();
+                return true;
+            }
+        } else if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            volDownPressed = true;
+            if (volUpPressed) {
+                showModernSettingsDialog();
+                return true;
+            }
+        }
+        return super.onKeyDown(keyCode, event);
+    }
+
+    @Override
+    public boolean onKeyUp(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP) {
+            volUpPressed = false;
+        } else if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            volDownPressed = false;
+        }
+        return super.onKeyUp(keyCode, event);
     }
 
     @Override
