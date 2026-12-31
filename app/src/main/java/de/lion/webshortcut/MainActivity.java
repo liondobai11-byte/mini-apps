@@ -408,6 +408,11 @@ public class MainActivity extends Activity {
 
     private void setStatus(int borderColor, String text) {
         runOnUiThread(() -> {
+            if (idleDashboard != null) {
+                idleDashboard.setVisibility(borderColor == COLOR_STANDBY ? View.VISIBLE : View.GONE);
+            }
+        });
+        runOnUiThread(() -> {
             if (borderColor == COLOR_LISTENING) { startPulse(); } else { handler.removeCallbacks(xboxRefreshTask);
         stopPulse();
         cancelLocalTimer(); animateBorderColor(borderColor); }
