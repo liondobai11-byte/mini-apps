@@ -27,7 +27,7 @@ public class GlitchService extends Service {
 
     private static final String CHANNEL_ID = "glitch_service_channel";
     private static final Pattern WAKE_PATTERN = Pattern.compile(
-            "\\b(glitch|glitsch|glotsch|glatsch|glutsch|gletsch|gitsch|kitsch|klitsch|glits|glick|klich|glig|glitz|blitz)\\b",
+            "\\b(orion|orian|oryon|oriun)\\b",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
     );
 
@@ -52,14 +52,14 @@ public class GlitchService extends Service {
             NotificationManager manager = getSystemService(NotificationManager.class);
             if (manager != null) manager.createNotificationChannel(channel);
             Notification notification = new Notification.Builder(this, CHANNEL_ID)
-                    .setContentTitle("Glitch")
+                    .setContentTitle("Orion")
                     .setContentText("Hört im Standby zu...")
                     .setSmallIcon(android.R.drawable.ic_btn_speak_now)
                     .build();
             startForeground(1, notification);
         } else {
             Notification notification = new Notification.Builder(this)
-                    .setContentTitle("Glitch")
+                    .setContentTitle("Orion")
                     .setContentText("Hört im Standby zu...")
                     .setSmallIcon(android.R.drawable.ic_btn_speak_now)
                     .build();
