@@ -15,6 +15,12 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
+import android.media.AudioFormat;
+import android.media.AudioManager;
+import android.media.AudioTrack;
+import android.util.Base64;
+import android.widget.ArrayAdapter;
+import android.widget.Spinner;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -54,6 +60,9 @@ public class MainActivity extends Activity {
     private static final int REQ_AUDIO = 100;
     private static final String PREFS = "GlitchPrefs";
     private static final String KEY_API = "gemini_api_key";
+    private static final String KEY_VOICE = "gemini_voice";
+    private static final String[] GEMINI_VOICES = {"Puck", "Charon", "Kore", "Fenrir", "Aoede", "Android-TTS (Offline)"};
+    private AudioTrack currentAudioTrack;
 
     private static final int COLOR_STANDBY = Color.BLACK;
     private static final int COLOR_LISTENING = Color.parseColor("#00FF66");
@@ -417,6 +426,31 @@ public class MainActivity extends Activity {
         input.setBackground(inputBg);
         card.addView(input);
 
+
+        TextView voiceLabel = new TextView(this);
+        voiceLabel.setText("Stimme");
+        voiceLabel.setTextColor(Color.parseColor("#888888"));
+        voiceLabel.setTextSize(13);
+        voiceLabel.setPadding(0, dp(14), 0, dp(6));
+        card.addView(voiceLabel);
+
+        final Spinner voiceSpinner = new Spinner(this);
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, GEMINI_VOICES);
+        voiceSpinner.setAdapter(adapter);
+        String savedVoice = getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_VOICE, "Puck");
+        for (int i = 0; i < GEMINI_VOICES.length; i++) {
+            if (GEMINI_VOICES[i].equals(savedVoice)) {
+                voiceSpinner.setSelection(i);
+                break;
+            }
+        }
+        GradientDrawable spinBg = new GradientDrawable();
+        spinBg.setColor(Color.parseColor("#222222"));
+        spinBg.setCornerRadius(dp(16));
+        voiceSpinner.setBackground(spinBg);
+        voiceSpinner.setPadding(dp(8), dp(6), dp(8), dp(6));
+        card.addView(voiceSpinner);
+
         LinearLayout buttons = new LinearLayout(this);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
         buttons.setGravity(Gravity.END);
@@ -441,7 +475,7 @@ public class MainActivity extends Activity {
         saveBtn.setBackground(saveBg);
         saveBtn.setPadding(dp(22), dp(10), dp(22), dp(10));
         saveBtn.setOnClickListener(v -> {
-            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_API, input.getText().toString().trim()).apply();
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_API, input.getText().toString().trim()).putString(KEY_VOICE, GEMINI_VOICES[voiceSpinner.getSelectedItemPosition()]).apply();
             dialog.dismiss();
             initSpeechRecognizer();
             setStatus(COLOR_STANDBY, "");
@@ -599,13 +633,96 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+
+    private void playGeminiTTS(String reply, String voiceName) {
+        new Thread(() -> {
+            try {
+                URL url = new URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=" + getApiKey());
+                HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("POST");
+                conn.setRequestProperty("Content-Type", "application/json");
+                conn.setConnectTimeout(15000);
+                conn.setReadTimeout(20000);
+                conn.setDoOutput(true);
+
+                JSONObject voiceCfg = new JSONObject().put("voiceName", voiceName);
+                JSONObject prebuiltCfg = new JSONObject().put("prebuiltVoiceConfig", voiceCfg);
+                JSONObject speechCfg = new JSONObject().put("voiceConfig", prebuiltCfg);
+                JSONObject genCfg = new JSONObject()
+                        .put("responseModalities", new JSONArray().put("AUDIO"))
+                        .put("speechConfig", speechCfg);
+
+                JSONObject part = new JSONObject().put("text", reply);
+                JSONObject content = new JSONObject().put("parts", new JSONArray().put(part));
+                JSONObject body = new JSONObject()
+                        .put("contents", new JSONArray().put(content))
+                        .put("generationConfig", genCfg);
+
+                try (OutputStream os = conn.getOutputStream()) {
+                    os.write(body.toString().getBytes(StandardCharsets.UTF_8));
+                }
+
+                int code = conn.getResponseCode();
+                if (code >= 200 && code < 300) {
+                    BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8));
+                    StringBuilder sb = new StringBuilder();
+                    String line;
+                    while ((line = reader.readLine()) != null) sb.append(line);
+                    reader.close();
+
+                    String b64 = new JSONObject(sb.toString())
+                            .getJSONArray("candidates").getJSONObject(0)
+                            .getJSONObject("content").getJSONArray("parts").getJSONObject(0)
+                            .getJSONObject("inlineData").getString("data");
+
+                    byte[] pcm = Base64.decode(b64, Base64.DEFAULT);
+                    int sampleRate = 24000;
+                    int minBuf = AudioTrack.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
+                    int bufSize = Math.max(minBuf, pcm.length);
+
+                    if (currentAudioTrack != null) {
+                        try { currentAudioTrack.stop(); currentAudioTrack.release(); } catch (Exception ignored) {}
+                    }
+                    currentAudioTrack = new AudioTrack(
+                            AudioManager.STREAM_MUSIC,
+                            sampleRate,
+                            AudioFormat.CHANNEL_OUT_MONO,
+                            AudioFormat.ENCODING_PCM_16BIT,
+                            bufSize,
+                            AudioTrack.MODE_STATIC
+                    );
+                    currentAudioTrack.write(pcm, 0, pcm.length);
+                    currentAudioTrack.play();
+
+                    long durationMs = (long) ((pcm.length / 2.0 / sampleRate) * 1000) + 250;
+                    handler.postDelayed(this::finishSpeaking, durationMs);
+                } else {
+                    runOnUiThread(() -> {
+                        if (tts != null) tts.speak(reply, TextToSpeech.QUEUE_FLUSH, new Bundle(), "glitch_utt");
+                        else finishSpeaking();
+                    });
+                }
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    if (tts != null) tts.speak(reply, TextToSpeech.QUEUE_FLUSH, new Bundle(), "glitch_utt");
+                    else finishSpeaking();
+                });
+            }
+        }).start();
+    }
+
     private void speak(String userPrompt, String reply) {
         runOnUiThread(() -> {
             setStatus(COLOR_SPEAKING, userPrompt + "\n\n" + reply);
-            if (tts != null) {
-                tts.speak(reply, TextToSpeech.QUEUE_FLUSH, new Bundle(), "glitch_utt");
+            String selectedVoice = getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_VOICE, "Puck");
+            if (selectedVoice.startsWith("Android-TTS")) {
+                if (tts != null) {
+                    tts.speak(reply, TextToSpeech.QUEUE_FLUSH, new Bundle(), "glitch_utt");
+                } else {
+                    handler.postDelayed(this::finishSpeaking, 3000);
+                }
             } else {
-                handler.postDelayed(this::finishSpeaking, 3000);
+                playGeminiTTS(reply, selectedVoice);
             }
         });
     }
