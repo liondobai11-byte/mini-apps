@@ -88,6 +88,7 @@ public class MainActivity extends Activity {
     private int currentBorderColor = COLOR_STANDBY;
     private ValueAnimator colorAnimator;
     private ValueAnimator pulseAnimator;
+    private BorderSnakeView snakeBorder;
     private CountDownTimer activeTimer;
     private TextView timerBadge;
 
@@ -184,6 +185,14 @@ public class MainActivity extends Activity {
                 Gravity.TOP | Gravity.START
         );
         rootLayout.addView(timerBadge, timerLp);
+
+
+        snakeBorder = new BorderSnakeView(this);
+        snakeBorder.setBorderColor(COLOR_STANDBY, false);
+        rootLayout.addView(snakeBorder, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+        ));
 
         setContentView(rootLayout);
 
