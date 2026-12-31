@@ -61,7 +61,7 @@ public class MainActivity extends Activity {
     private static final String PREFS = "GlitchPrefs";
     private static final String KEY_API = "gemini_api_key";
     private static final String KEY_VOICE = "gemini_voice";
-    private static final String[] GEMINI_VOICES = {"Lyra", "Puck", "Charon", "Kore", "Fenrir", "Aoede", "Android-TTS (Offline)"};
+    private static final String[] GEMINI_VOICES = {"Lyra", "Leda", "Aoede", "Kore", "Zephyr", "Puck", "Charon", "Fenrir", "Orus", "Callirrhoe", "Autonoe", "Enceladus", "Iapetus", "Umbriel", "Algieba", "Despina", "Erinome", "Algenib", "Rasalgethi", "Laomedeia", "Achernar", "Alnilam", "Schedar", "Gacrux", "Pulcherrima", "Achird", "Zubenelgenubi", "Vindemiatrix", "Sadachbia", "Sadaltager", "Sulafat", "Android-TTS (Offline)"};
     private AudioTrack currentAudioTrack;
 
     private static final int COLOR_STANDBY = Color.BLACK;
@@ -153,6 +153,20 @@ public class MainActivity extends Activity {
                 FrameLayout.LayoutParams.MATCH_PARENT
         );
         rootLayout.addView(statusText, lp);
+
+        TextView settingsBtn = new TextView(this);
+        settingsBtn.setText("⚙");
+        settingsBtn.setTextColor(Color.parseColor("#66FFFFFF"));
+        settingsBtn.setTextSize(26);
+        settingsBtn.setPadding(dp(18), dp(14), dp(22), dp(14));
+        settingsBtn.setOnClickListener(v -> showModernSettingsDialog());
+        FrameLayout.LayoutParams gearLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.END
+        );
+        rootLayout.addView(settingsBtn, gearLp);
+
         setContentView(rootLayout);
 
         rootLayout.setOnClickListener(v -> {
